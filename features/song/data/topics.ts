@@ -361,6 +361,7 @@ export const TOPICS: Topic[] = [
         "did-vmoroz",
         "mykolay-borodatyy",
         "khodyt-po-zemli-svyatyy-mykolay",
+        "oy-khto-khto-mykolaya-lyubyt",
         "sumnyy-buv-svyat-vechir",
       ],
     },
