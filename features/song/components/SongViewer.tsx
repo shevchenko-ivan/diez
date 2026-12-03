@@ -1137,6 +1137,14 @@ export function SongViewer({
                                       lastEnd = finalCol + tr.length;
                                       return { tr, col: finalCol };
                                     });
+                                    // `ch` resolves against the element's OWN font. The
+                                    // bold chord face has a narrower "0" than the 450
+                                    // lyric face (SF Mono: ~10.76px vs ~10.94px at 16px),
+                                    // so `left: Nch` on the bold span drifted ~0.2px per
+                                    // column — 4–5px by the end of a line, enough to
+                                    // land over the previous letter. The outer span
+                                    // carries the LYRIC weight so its `ch` equals one
+                                    // lyric cell; only the inner span is bold.
                                     return placed.map(({ tr, col }, j) => (
                                       <span
                                         key={j}
@@ -1144,14 +1152,21 @@ export function SongViewer({
                                           position: "absolute",
                                           left: `${col}ch`,
                                           top: 0,
-                                          color: "var(--orange)",
-                                          fontWeight: 700,
-                                          letterSpacing: "-0.02em",
+                                          fontWeight: 450,
+                                          letterSpacing: "normal",
                                         }}
                                       >
-                                        <ChordHover chord={tr} voicingState={voicingState} customVoicings={song.customVoicings}>
-                                          {tr}
-                                        </ChordHover>
+                                        <span
+                                          style={{
+                                            color: "var(--orange)",
+                                            fontWeight: 700,
+                                            letterSpacing: "-0.02em",
+                                          }}
+                                        >
+                                          <ChordHover chord={tr} voicingState={voicingState} customVoicings={song.customVoicings}>
+                                            {tr}
+                                          </ChordHover>
+                                        </span>
                                       </span>
                                     ));
                                   })()}
