@@ -381,8 +381,16 @@ function TabBlock({
               return (
                 <div key={ri} style={{ marginTop: ri === 0 ? 0 : Math.round(rowH * 0.8) }}>
                   {sysIndex === 0 && positions && (
-                    <div style={{ whiteSpace: "pre", lineHeight: `${rowH}px`, color: "var(--orange)", fontWeight: 700 }}>
-                      {chordRow || " "}
+                    // Row stays at the tab's 400 weight so the padding spaces
+                    // are exactly one tab cell wide; only chord names are bold.
+                    // A fully bold row used narrower bold spaces and drifted
+                    // left of its notes toward the end of the line.
+                    <div style={{ whiteSpace: "pre", lineHeight: `${rowH}px`, color: "var(--orange)" }}>
+                      {chordRow
+                        ? chordRow.split(/(\S+)/).map((part, pi) =>
+                            pi % 2 === 1 ? <span key={pi} style={{ fontWeight: 700 }}>{part}</span> : part,
+                          )
+                        : " "}
                     </div>
                   )}
                   {sysLines.map((line, li) => (
