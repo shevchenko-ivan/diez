@@ -407,8 +407,8 @@ export default async function SongPage({
             links funnel crawl + equity to the instrument hubs. */}
         <p className="mt-6 text-sm" style={{ color: "var(--text-muted)", lineHeight: 1.6 }}>
           {carol
-            ? <>Це повний текст {carolGenitive(carol.kind)} «{song.title}» з акордами для гітари. Її також</>
-            : <>Це повний текст пісні «{song.title}» — {song.artist} з акордами для гітари. Її також</>}
+            ? <>Це повний текст {carolGenitive(carol.kind)} «{song.title}» з акордами для гітари. Її також{" "}</>
+            : <>Це повний текст пісні «{song.title}» — {song.artist} з акордами для гітари. Її також{" "}</>}
           можна грати на{" "}
           <Link href="/songs/instrument/ukulele" prefetch={false} className="hover:underline" style={{ color: "var(--text-mid)" }}>
             укулеле
