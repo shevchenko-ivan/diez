@@ -111,9 +111,13 @@ const HEADER_BRACKETS_RE = /^\[([^\]]+)\]\s*(?:[xх]\s*\d+\s*)?:?\s*$/;
 // (the source writes "play this measure ×N" after the closing bar) are allowed so
 // riff lines carrying them still register as tab lines.
 const TAB_LABEL = String.raw`(?:[A-Ha-h][#b]?|[1-6])`;
+// Some sources write the label with a colon instead of the nut bar
+// ("e:--3--2--|"); those lines are accepted too and normalized to "e|" before
+// they reach the tab renderer.
 const TAB_LINE_RE = new RegExp(
-  `^${TAB_LABEL}\\|(?=[^\\n]*-)[-0-9A-Za-z()~^.\\\\/\\s|{}[\\]]+$`,
+  `^${TAB_LABEL}[|:](?=[^\\n]*-)[-0-9A-Za-z()~^.\\\\/\\s|{}[\\]]+$`,
 );
+const COLON_LABEL_RE = new RegExp(`^(${TAB_LABEL}):`);
 // Label-less tab line — fingerpicking blocks written WITHOUT string labels:
 //   -------0------------------0-----------
 //   -----0-----0---0-------0-----0---0----
@@ -547,6 +551,7 @@ export function parseLyricsWithChords(raw: string): {
     const tabBlocks: string[] = [];
     const nonTabLines: string[] = [];
     let tabAccum: string[] = [];
+    let tabRaw: string[] = []; // same lines un-normalized, restored if not a tab
     let labelForTab: string | null = null;
     let chordsForTab: string | null = null;
     // Original chord line as typed — restored verbatim (column positions
@@ -606,7 +611,8 @@ export function parseLyricsWithChords(raw: string): {
         }
         // trim() (not trimEnd) so uniform block indentation like " G|--" doesn't
         // survive — the renderer anchors string rows to the start of the line.
-        tabAccum.push(compressTabSpaces(line.trim()));
+        tabAccum.push(compressTabSpaces(line.trim().replace(COLON_LABEL_RE, "$1|")));
+        tabRaw.push(compressTabSpaces(line.trim()));
       } else {
         if (qualifiesAsTab(tabAccum)) {
           tabBlocks.push(buildBlock());
@@ -614,9 +620,10 @@ export function parseLyricsWithChords(raw: string): {
           // Not a tab block after all — restore the absorbed lines and accum.
           if (chordsLineRaw) nonTabLines.push(chordsLineRaw);
           if (labelForTab) nonTabLines.push(labelForTab);
-          nonTabLines.push(...tabAccum);
+          nonTabLines.push(...tabRaw);
         }
         tabAccum = [];
+        tabRaw = [];
         labelForTab = null;
         chordsForTab = null;
         chordsLineRaw = null;
@@ -628,7 +635,7 @@ export function parseLyricsWithChords(raw: string): {
     } else {
       if (chordsLineRaw) nonTabLines.push(chordsLineRaw);
       if (labelForTab) nonTabLines.push(labelForTab);
-      nonTabLines.push(...tabAccum);
+      nonTabLines.push(...tabRaw);
     }
     const tab = tabBlocks.length > 0 ? tabBlocks.join("\n\n") : undefined;
 
