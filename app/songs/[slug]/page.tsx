@@ -458,20 +458,22 @@ export default async function SongPage({
 // ─── Streamed sections ───────────────────────────────────────────────────────
 
 // First lyric words of a song, ~30–70 chars, for the carol description.
-// Skips tab-only intros, inline chord rows («вст. Am») and repeat markers.
+// Reads only lyric lines sung under chords: performer notes before the first
+// verse («Зручно грати щипками», «бій 6-ка»), tab intros, inline chord rows
+// and repeat markers carry no chord row of their own. Drops a verse number.
 function openingLine(sections: SongSection[]): string {
   const parts: string[] = [];
+  const tidy = (t: string) => t.slice(0, 70).replace(/[\s,.;:!?–—-]+$/u, "");
   for (const section of sections) {
     for (const line of section.lines) {
-      if (line.inlineChords || line.marker) continue;
-      const text = line.lyrics.trim();
+      if (line.inlineChords || line.marker || line.chords.length === 0) continue;
+      const text = line.lyrics.trim().replace(/^\d+[).]\s*/, "");
       if (!/\p{L}{2}/u.test(text)) continue;
       parts.push(text);
-      const joined = parts.join(" ");
-      if (joined.length >= 30) return joined.slice(0, 70).replace(/[\s,.;:!?–—-]+$/u, "");
+      if (parts.join(" ").length >= 30) return tidy(parts.join(" "));
     }
   }
-  return parts.join(" ").replace(/[\s,.;:!?–—-]+$/u, "");
+  return tidy(parts.join(" "));
 }
 
 // «Ще колядки» — static links between carol pages and to the koliadky topic.
