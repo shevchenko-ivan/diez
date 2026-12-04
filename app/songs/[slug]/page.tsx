@@ -123,6 +123,17 @@ export async function generateMetadata({
   return {
     title,
     description,
+    // Carol pages get their own tab icon (a koliada star). Google's result
+    // favicon stays the site-wide one — it is read from the home page.
+    ...(carol && {
+      icons: {
+        icon: [
+          { url: "/koliadky/icon-32.png?v=1", sizes: "32x32", type: "image/png" },
+          { url: "/koliadky/icon-192.png?v=1", sizes: "192x192", type: "image/png" },
+        ],
+        apple: [{ url: "/koliadky/apple-icon.png?v=1", sizes: "180x180", type: "image/png" }],
+      },
+    }),
     keywords: [
       metaSong.title,
       metaSong.artist,
