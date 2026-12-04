@@ -32,11 +32,11 @@ export function generateStaticParams(): { slug: string }[] {
   return [];
 }
 import Link from "next/link";
-import { getSongBySlug, getSongSlugRedirect, getSongsByArtist, getSongsSharingChords } from "@/features/song/services/songs";
+import { getSongBySlug, getSongSlugRedirect, getSongsByArtist, getSongsSharingChords, getSongsBySlugs } from "@/features/song/services/songs";
 import { applyVariant } from "@/features/song/lib/variants";
 import { chordPageFor, type ChordPage } from "@/features/song/data/chord-pages";
 import { CAROLS, carolGenitive, getCarol } from "@/features/song/data/carols";
-import type { SongSection } from "@/features/song/types";
+import type { Song, SongSection } from "@/features/song/types";
 import {
   SongPageProvider,
   SongHeaderActions,
@@ -455,8 +455,13 @@ export default async function SongPage({
             their next song based on what they already know how to play,
             and feeds Google a strong "topically related" graph between
             song pages (boosts crawl + ranking). */}
+        {/* Carol pages: «Ще колядки» cards instead of the chord-overlap block —
+            a reader who came for one carol wants the next carol, and the
+            chord match pulled in unrelated pop/rock songs. */}
         <Suspense>
-          <SongsWithSameChords chords={song.chords ?? []} excludeSlug={slug} />
+          {carol
+            ? <CarolCards chords={song.chords ?? []} excludeSlug={slug} />
+            : <SongsWithSameChords chords={song.chords ?? []} excludeSlug={slug} />}
         </Suspense>
 
        </SongPageProvider>
@@ -576,6 +581,45 @@ async function RelatedSongs({
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {otherSongs.map(({ key: _k, ...s }) => (
+          <SongCard key={s.slug} {...s} hideSave />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * «Ще колядки й щедрівки» — 4 other carols as cards, the ones sharing the
+ * most chords with this one first, then by popularity.
+ */
+async function CarolCards({ chords, excludeSlug }: { chords: string[]; excludeSlug: string }) {
+  const songs = await getSongsBySlugs(CAROLS.map((c) => c.slug).filter((s) => s !== excludeSlug));
+  if (songs.length === 0) return null;
+  const seed = new Set(chords);
+  const overlap = (s: Song) => (s.chords ?? []).filter((c) => seed.has(c)).length;
+  const picks = [...songs]
+    .sort((a, b) => overlap(b) - overlap(a) || (b.views ?? 0) - (a.views ?? 0))
+    .slice(0, 4);
+  return (
+    <div className="mt-8">
+      <div className="flex items-center justify-between mb-4">
+        <h2
+          className="uppercase tracking-wider"
+          style={{ fontSize: "0.65rem", fontWeight: 600, color: "var(--text-muted)", letterSpacing: "0.12em" }}
+        >
+          Ще колядки й щедрівки
+        </h2>
+        <TeButton
+          shape="pill"
+          href="/songs/topic/koliadky"
+          className="px-3 py-1.5"
+          style={{ fontSize: "0.6rem", color: "var(--text-muted)" }}
+        >
+          Усі колядки →
+        </TeButton>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {picks.map(({ key: _k, ...s }) => (
           <SongCard key={s.slug} {...s} hideSave />
         ))}
       </div>
