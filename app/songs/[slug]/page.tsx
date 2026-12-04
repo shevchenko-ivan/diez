@@ -35,6 +35,8 @@ import Link from "next/link";
 import { getSongBySlug, getSongSlugRedirect, getSongsByArtist, getSongsSharingChords } from "@/features/song/services/songs";
 import { applyVariant } from "@/features/song/lib/variants";
 import { chordPageFor, type ChordPage } from "@/features/song/data/chord-pages";
+import { CAROLS, carolGenitive, getCarol } from "@/features/song/data/carols";
+import type { SongSection } from "@/features/song/types";
 import {
   SongPageProvider,
   SongHeaderActions,
@@ -94,17 +96,29 @@ export async function generateMetadata({
     metaSong.difficulty === "easy" ? "легка" : metaSong.difficulty === "medium" ? "середня" : "складна";
   // «текст пісні»-queries carry ~40% of impressions (GSC) but converted at
   // half the CTR of «акорди» while the title led with chords — hence the order.
-  const title = `${metaSong.title} — ${metaSong.artist}: текст пісні й акорди | Diez`;
+  // Carols are searched as «колядка … текст» / «текст колядки …», so their
+  // title names the genre instead of the (folk) artist — see data/carols.ts.
+  const carol = getCarol(slug);
+  const title = carol
+    ? `${metaSong.title} — текст ${carolGenitive(carol.kind)} й акорди | Diez`
+    : `${metaSong.title} — ${metaSong.artist}: текст пісні й акорди | Diez`;
   // Description is tuned to ~155 chars (Google desktop snippet cap). Leads
   // with the highest-intent keywords ("текст", "акорди"), then the searchable
   // long-tails ("грати на гітарі", "табулатура") so we cover more query
   // shapes without keyword stuffing.
   const chordList = metaSong.chords.slice(0, 6).join(", ");
   const capoNote = metaSong.capo ? `, капо ${metaSong.capo}` : "";
-  const description =
-    `Текст пісні й акорди «${metaSong.title}» — ${metaSong.artist}. ` +
-    `Тональність ${metaSong.key}${capoNote}, ${difficultyLabel}. ` +
-    `Акорди: ${chordList}. Грай на гітарі, укулеле або піаніно на Diez.`;
+  // Carols: the opening words match long-tail queries that quote the first
+  // line («уставай же брате, бо вже біла днина»), and «повний текст» answers
+  // the «текст / слова» intent that dominates carol searches.
+  const opening = carol ? openingLine(metaSong.sections) : "";
+  const description = carol
+    ? `Повний текст ${carolGenitive(carol.kind)} «${metaSong.title}» з акордами над словами` +
+      (opening ? `: «${opening}…» ` : ". ") +
+      `Тональність ${metaSong.key}${capoNote}, ${difficultyLabel}. Грай на гітарі на Diez.`
+    : `Текст пісні й акорди «${metaSong.title}» — ${metaSong.artist}. ` +
+      `Тональність ${metaSong.key}${capoNote}, ${difficultyLabel}. ` +
+      `Акорди: ${chordList}. Грай на гітарі, укулеле або піаніно на Diez.`;
 
   return {
     title,
@@ -184,6 +198,7 @@ export default async function SongPage({
   // crawler and the vast majority of visitors want. A `?v=`, or the variant a
   // signed-in user saved, is applied on the client (SongPageProvider).
   const song = applyVariant(baseSong, undefined);
+  const carol = getCarol(slug);
 
   const jsonLd: Record<string, unknown> = {
     "@context": "https://schema.org",
@@ -391,7 +406,9 @@ export default async function SongPage({
             signal for "«пісня» акорди для укулеле / піаніно" long-tails. The
             links funnel crawl + equity to the instrument hubs. */}
         <p className="mt-6 text-sm" style={{ color: "var(--text-muted)", lineHeight: 1.6 }}>
-          Це повний текст пісні «{song.title}» — {song.artist} з акордами для гітари. Її також
+          {carol
+            ? <>Це повний текст {carolGenitive(carol.kind)} «{song.title}» з акордами для гітари. Її також</>
+            : <>Це повний текст пісні «{song.title}» — {song.artist} з акордами для гітари. Її також</>}
           можна грати на{" "}
           <Link href="/songs/instrument/ukulele" prefetch={false} className="hover:underline" style={{ color: "var(--text-mid)" }}>
             укулеле
@@ -408,6 +425,8 @@ export default async function SongPage({
             dictionary pages link songs back, closing the loop). Exact-quality
             matches only: Am7 has no page and silently drops out. */}
         <ChordDictionaryLinks chords={song.chords} />
+
+        {carol && <MoreCarols excludeSlug={slug} />}
 
         {/* Report mechanism (Apple App Review 1.2 — UGC) */}
         <div className="mt-3">
@@ -437,6 +456,47 @@ export default async function SongPage({
 }
 
 // ─── Streamed sections ───────────────────────────────────────────────────────
+
+// First lyric words of a song, ~30–70 chars, for the carol description.
+// Skips tab-only intros, inline chord rows («вст. Am») and repeat markers.
+function openingLine(sections: SongSection[]): string {
+  const parts: string[] = [];
+  for (const section of sections) {
+    for (const line of section.lines) {
+      if (line.inlineChords || line.marker) continue;
+      const text = line.lyrics.trim();
+      if (!/\p{L}{2}/u.test(text)) continue;
+      parts.push(text);
+      const joined = parts.join(" ");
+      if (joined.length >= 30) return joined.slice(0, 70).replace(/[\s,.;:!?–—-]+$/u, "");
+    }
+  }
+  return parts.join(" ").replace(/[\s,.;:!?–—-]+$/u, "");
+}
+
+// «Ще колядки» — static links between carol pages and to the koliadky topic.
+// Carol pages had no link to the collection or to each other; this gives
+// Google (and readers who came for one carol) the rest of the set.
+function MoreCarols({ excludeSlug }: { excludeSlug: string }) {
+  const others = CAROLS.filter((c) => c.slug !== excludeSlug);
+  return (
+    <p className="mt-2 text-sm" style={{ color: "var(--text-muted)", lineHeight: 1.6 }}>
+      Ще колядки й щедрівки:{" "}
+      {others.map((c, i) => (
+        <span key={c.slug}>
+          {i > 0 && ", "}
+          <Link href={`/songs/${c.slug}`} prefetch={false} className="hover:underline" style={{ color: "var(--text-mid)" }}>
+            {c.title}
+          </Link>
+        </span>
+      ))}
+      {" · "}
+      <Link href="/songs/topic/koliadky" prefetch={false} className="hover:underline" style={{ color: "var(--text-mid)" }}>
+        усі колядки та щедрівки →
+      </Link>
+    </p>
+  );
+}
 
 // Inline chord-dictionary strip under the lyrics: the song's chords that
 // have a /chords/<slug> landing page, deduped (flat spellings collapse into
