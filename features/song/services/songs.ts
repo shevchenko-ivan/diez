@@ -638,6 +638,28 @@ export const getSongsSharingChords = unstable_cache(
   { revalidate: 2592000, tags: [SONG_LINKS_TAG] },
 );
 
+/**
+ * Published songs by slug, in the order given — the «Ще колядки» cards on
+ * carol pages (a static slug list). Same cache policy as
+ * getSongsSharingChords: on SONG_LINKS_TAG, not "songs", so an admin save
+ * does not re-render every carol page.
+ */
+export const getSongsBySlugs = unstable_cache(
+  async (slugs: string[]): Promise<Song[]> => {
+    if (!hasEnvVars || slugs.length === 0) return [];
+    const { data, error } = await getClient()
+      .from("songs")
+      .select(SONG_LIST_COLUMNS)
+      .eq("status", "published")
+      .in("slug", slugs);
+    if (error || !data) return [];
+    const bySlug = new Map(data.map((row) => [row.slug as string, mapRow(row)]));
+    return slugs.map((s) => bySlug.get(s)).filter((s): s is Song => !!s);
+  },
+  ["songs-by-slugs"],
+  { revalidate: 2592000, tags: [SONG_LINKS_TAG] },
+);
+
 // Song + all of its published variants. The viewer decides which variant to
 // render based on a `?v=<id>` query param; default is primary.
 // Not using unstable_cache here — in Next.js 16 its tag-based invalidation
