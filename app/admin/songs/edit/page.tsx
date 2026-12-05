@@ -465,7 +465,7 @@ export default async function EditSongPage({
             lyricsFieldName="lyrics_with_chords"
           />
 
-          {/* ── Акорди перевірено (per variant) ─────────────────── */}
+          {/* ── Перевірено експертом (per variant) ─────────────────── */}
           {"verified_at" in activeVariant && (
             <div className="te-surface p-5 md:p-6" style={{ borderRadius: "2rem" }}>
               <input type="hidden" name="verified_present" value="1" />
@@ -479,7 +479,7 @@ export default async function EditSongPage({
                 <span>
                   <span className="flex items-center gap-1.5 text-sm font-bold" style={{ color: "var(--text)" }}>
                     <BadgeCheck size={16} style={{ color: "var(--orange)" }} />
-                    Акорди перевірено
+                    Перевірено експертом
                   </span>
                   <span className="block text-xs mt-1" style={{ color: "var(--text-muted)" }}>
                     {activeVariant.verified_at

@@ -574,7 +574,7 @@ export async function updateSongFull(formData: FormData) {
   const parsed = lyricsRaw ? parseLyricsWithChords(lyricsRaw) : null;
   const voicings = parseChordVoicings(formData.get("chord_voicings"));
   const customVoicings = parseCustomVoicings(formData.get("custom_voicings"));
-  // «Акорди перевірено» checkbox. Absent from the form (old cached page)
+  // «Перевірено експертом» checkbox. Absent from the form (old cached page)
   // = leave the mark as it is.
   const verifiedField = formData.get("verified_present") === "1";
   const verified = formData.get("verified") === "on";

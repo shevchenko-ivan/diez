@@ -116,6 +116,6 @@ export interface Song {
   chordVoicings?: Record<string, number>;
   /** Admin-drawn custom shapes per chord name (variant-scoped). */
   customVoicings?: Record<string, ChordDef>;
-  /** The active variant's «Акорди перевірено» date (set by applyVariant). */
+  /** The active variant's «Перевірено експертом» date (set by applyVariant). */
   verifiedAt?: string;
 }
