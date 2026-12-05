@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, Check, Eye, Plus, User } from "lucide-react";
+import { BadgeCheck, ChevronDown, Check, Eye, Plus, User } from "lucide-react";
 import type { SongVariant } from "@/features/song/types";
 import Link from "next/link";
 import { useHaptics } from "@/shared/hooks/useHaptics";
@@ -112,6 +112,11 @@ export function VariantSwitcher({ variants, activeVariantId, addVariantHref }: P
                         style={{ color: "var(--text-muted)" }}
                       >
                         <span>{formatDate(v.createdAt)}</span>
+                        {v.verifiedAt && (
+                          <span className="inline-flex items-center gap-1" style={{ color: "var(--orange-text)" }}>
+                            <BadgeCheck size={11} /> Перевірено
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1">
                           <Eye size={11} /> {v.views.toLocaleString("uk-UA")}
                         </span>

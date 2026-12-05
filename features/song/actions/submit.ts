@@ -449,6 +449,9 @@ async function updateMySubmissionImpl(
         chords: parsed.chords,
         key: f.key,
         status,
+        // The submitter changed the chords: an admin's «Перевірено
+        // музикантом» no longer covers them.
+        ...(!actor.isAdmin ? { verified_at: null, verified_by: null } : {}),
       })
       .eq("id", song.primary_variant_id);
   }

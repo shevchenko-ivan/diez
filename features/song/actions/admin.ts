@@ -548,7 +548,7 @@ export async function updateSong(formData: FormData) {
 // so there are no ambiguous "save-meta vs save-variant" states.
 
 export async function updateSongFull(formData: FormData) {
-  await requireAdmin();
+  const adminId = await requireAdmin();
 
   const songId = assertUuid(formData.get("songId") as string, "ID пісні");
   const variantId = assertUuid(formData.get("variantId") as string, "ID варіанта");
@@ -574,18 +574,29 @@ export async function updateSongFull(formData: FormData) {
   const parsed = lyricsRaw ? parseLyricsWithChords(lyricsRaw) : null;
   const voicings = parseChordVoicings(formData.get("chord_voicings"));
   const customVoicings = parseCustomVoicings(formData.get("custom_voicings"));
+  // «Перевірено музикантом» checkbox. Absent from the form (old cached page)
+  // = leave the mark as it is.
+  const verifiedField = formData.get("verified_present") === "1";
+  const verified = formData.get("verified") === "on";
 
   const admin = createAdminClient();
 
   // Make sure the variant belongs to this song (guards against forged IDs).
   const { data: variantRow } = await admin
     .from("song_variants")
-    .select("song_id")
+    .select("song_id, verified_at")
     .eq("id", variantId)
     .single();
   if (!variantRow || variantRow.song_id !== songId) {
     throw new Error("Варіант не належить пісні");
   }
+  // Ticking stamps who and when; keeping it ticked keeps the original stamp;
+  // unticking clears it.
+  const verifiedPatch = !verifiedField
+    ? {}
+    : verified
+      ? (variantRow.verified_at ? {} : { verified_at: new Date().toISOString(), verified_by: adminId })
+      : { verified_at: null, verified_by: null };
 
   // 1) Update the variant. Force status to 'published' when the parent song
   //    is being saved as published — otherwise a stale draft status on a
@@ -602,6 +613,7 @@ export async function updateSongFull(formData: FormData) {
       ...(status === "published" ? { status: "published" } : {}),
       ...(voicings ? { chord_voicings: voicings } : {}),
       ...(customVoicings ? { custom_voicings: customVoicings } : {}),
+      ...verifiedPatch,
     })
     .eq("id", variantId);
   if (variantErr) throw new Error(`Помилка варіанта: ${variantErr.message}`);

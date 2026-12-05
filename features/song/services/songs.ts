@@ -33,8 +33,9 @@ const SONG_LIST_COLUMNS =
 // errors so the public viewer keeps working until the migration is applied.
 const VARIANT_COLUMNS_BASE =
   "id, label, sections, chords, key, capo, views, created_at, author_id";
+// `verified_at` is added by migration 035 (same fallback as above).
 const VARIANT_COLUMNS =
-  `${VARIANT_COLUMNS_BASE}, chord_voicings, custom_voicings`;
+  `${VARIANT_COLUMNS_BASE}, chord_voicings, custom_voicings, verified_at`;
 
 // Re-parse sections from the stored `raw` text so old rows (saved in the
 // previous word-aligned format) render with the new column-preserving parser.
@@ -90,6 +91,7 @@ function mapVariantRow(row: Record<string, unknown>, primaryId: string | null): 
     isPrimary: id === primaryId,
     chordVoicings,
     customVoicings,
+    verifiedAt: (row.verified_at as string | null) ?? undefined,
   };
 }
 
