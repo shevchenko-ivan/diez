@@ -27,5 +27,6 @@ export function applyVariant(song: Song, variantId: string | undefined): Song {
     activeVariantId: target.id,
     chordVoicings: target.chordVoicings ?? song.chordVoicings,
     customVoicings: target.customVoicings ?? song.customVoicings,
+    verifiedAt: target.verifiedAt,
   };
 }

@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { PageShell } from "@/shared/components/PageShell";
 import { FormField } from "@/shared/components/FormField";
-import { Save, Star, Trash2, Plus, Eye } from "lucide-react";
+import { Save, Star, Trash2, Plus, Eye, BadgeCheck } from "lucide-react";
 import { BackButton } from "@/shared/components/BackButton";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -167,7 +167,7 @@ export default async function EditSongPage({
   {
     const res = await admin
       .from("song_variants")
-      .select("id, label, created_at, views, key, capo, sections, chord_voicings, custom_voicings")
+      .select("id, label, created_at, views, key, capo, sections, chord_voicings, custom_voicings, verified_at")
       .eq("song_id", song.id)
       .order("created_at", { ascending: true });
     if (res.error && res.error.code === "42703") {
@@ -193,6 +193,7 @@ export default async function EditSongPage({
     sections: unknown;
     chord_voicings?: Record<string, number> | null;
     custom_voicings?: Record<string, ChordDef> | null;
+    verified_at?: string | null;
   }>;
 
   const requested =
@@ -463,6 +464,32 @@ export default async function EditSongPage({
             initialCustom={activeVariant.custom_voicings}
             lyricsFieldName="lyrics_with_chords"
           />
+
+          {/* ── Перевірено музикантом (per variant) ─────────────────── */}
+          {"verified_at" in activeVariant && (
+            <div className="te-surface p-5 md:p-6" style={{ borderRadius: "2rem" }}>
+              <input type="hidden" name="verified_present" value="1" />
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="verified"
+                  defaultChecked={!!activeVariant.verified_at}
+                  className="mt-1 w-4 h-4 accent-[var(--orange)]"
+                />
+                <span>
+                  <span className="flex items-center gap-1.5 text-sm font-bold" style={{ color: "var(--text)" }}>
+                    <BadgeCheck size={16} style={{ color: "var(--orange)" }} />
+                    Перевірено музикантом
+                  </span>
+                  <span className="block text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                    {activeVariant.verified_at
+                      ? `Позначено ${new Date(activeVariant.verified_at).toLocaleDateString("uk-UA")}. Зніміть галочку, якщо акорди треба перевірити знову.`
+                      : "Поставте галочку, якщо акорди цього варіанту звірені із записом. На сторінці пісні з’явиться значок."}
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
 
           <div className="pt-6 flex justify-end">
             <TeButton shape="pill" type="submit" className="px-8 py-4 flex items-center gap-3 text-sm font-bold tracking-widest">

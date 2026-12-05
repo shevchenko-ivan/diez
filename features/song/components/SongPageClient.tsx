@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { Pencil } from "lucide-react";
+import { BadgeCheck, Pencil } from "lucide-react";
 import type { Song } from "../types";
 import { applyVariant } from "../lib/variants";
 import { takeBeginnerEntry } from "../lib/beginner-entry";
@@ -223,6 +223,26 @@ export function SongHeaderActions() {
       </span>
       {song.sections.some((s) => s.tab) && <TabsToggleButton />}
       <SongActions slug={song.slug} variantId={song.activeVariantId} />
+    </div>
+  );
+}
+
+/** «Перевірено музикантом» under the title, for the active variant only —
+ *  another arrangement of the same song may not be checked. */
+export function VerifiedBadge() {
+  const { song } = useSongPage();
+  if (!song.verifiedAt) return null;
+  const date = new Date(song.verifiedAt).toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv" });
+  return (
+    <div className="flex justify-center -mt-2 mb-4">
+      <span
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold"
+        style={{ borderRadius: 999, color: "var(--orange-text)", background: "rgba(255,140,60,0.10)" }}
+        title={`Акорди звірені із записом музикантом Diez · ${date}`}
+      >
+        <BadgeCheck size={14} aria-hidden="true" />
+        Перевірено музикантом
+      </span>
     </div>
   );
 }

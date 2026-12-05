@@ -41,6 +41,7 @@ import {
   SongPageProvider,
   SongHeaderActions,
   MobileVariantRow,
+  VerifiedBadge,
   ActiveSongViewer,
 } from "@/features/song/components/SongPageClient";
 import { SongCard } from "@/features/song/components/SongCard";
@@ -405,6 +406,8 @@ export default async function SongPage({
               the viewer's saved state, which the cached page can't know. */}
           <SongHeaderActions />
         </div>
+
+        <VerifiedBadge />
 
         {/* Mobile-only variant switcher row (avoids overlap with stacked title) */}
         <MobileVariantRow />
