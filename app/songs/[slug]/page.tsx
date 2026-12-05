@@ -393,12 +393,16 @@ export default async function SongPage({
                 {song.artist}
               </span>
             )}
-            <h1
-              className="truncate"
-              style={{ fontSize: "1rem", letterSpacing: "-0.02em", fontWeight: 700, color: "var(--text)", lineHeight: 1.45 }}
-            >
-              {song.title}
-            </h1>
+            {/* Title + «Перевірено експертом» icon (client: follows the active variant). */}
+            <span className="inline-flex items-center gap-1 min-w-0 max-w-full">
+              <h1
+                className="truncate"
+                style={{ fontSize: "1rem", letterSpacing: "-0.02em", fontWeight: 700, color: "var(--text)", lineHeight: 1.45 }}
+              >
+                {song.title}
+              </h1>
+              <VerifiedBadge />
+            </span>
           </div>
 
           {/* Right: Actions — variant switcher, admin edit, focus, tabs,
@@ -406,8 +410,6 @@ export default async function SongPage({
               the viewer's saved state, which the cached page can't know. */}
           <SongHeaderActions />
         </div>
-
-        <VerifiedBadge />
 
         {/* Mobile-only variant switcher row (avoids overlap with stacked title) */}
         <MobileVariantRow />

@@ -227,23 +227,24 @@ export function SongHeaderActions() {
   );
 }
 
-/** «Перевірено експертом» under the title, for the active variant only —
- *  another arrangement of the same song may not be checked. */
+/** «Перевірено експертом»: a small icon right after the song title, for the
+ *  active variant only — another arrangement of the same song may not be
+ *  checked. The words live in the tooltip and for screen readers. */
 export function VerifiedBadge() {
   const { song } = useSongPage();
   if (!song.verifiedAt) return null;
   const date = new Date(song.verifiedAt).toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv" });
+  const label = `Перевірено експертом: акорди звірені із записом · ${date}`;
   return (
-    <div className="flex justify-center -mt-2 mb-4">
-      <span
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold"
-        style={{ borderRadius: 999, color: "var(--orange-text)", background: "rgba(255,140,60,0.10)" }}
-        title={`Акорди звірив із записом експерт Diez · ${date}`}
-      >
-        <BadgeCheck size={14} aria-hidden="true" />
-        Перевірено експертом
-      </span>
-    </div>
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="inline-flex flex-shrink-0 self-center"
+      style={{ color: "var(--orange)" }}
+    >
+      <BadgeCheck size={16} aria-hidden="true" />
+    </span>
   );
 }
 
