@@ -227,7 +227,7 @@ export function SongHeaderActions() {
   );
 }
 
-/** «Перевірено музикантом» under the title, for the active variant only —
+/** «Акорди перевірено» under the title, for the active variant only —
  *  another arrangement of the same song may not be checked. */
 export function VerifiedBadge() {
   const { song } = useSongPage();
@@ -238,10 +238,10 @@ export function VerifiedBadge() {
       <span
         className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold"
         style={{ borderRadius: 999, color: "var(--orange-text)", background: "rgba(255,140,60,0.10)" }}
-        title={`Акорди звірені із записом музикантом Diez · ${date}`}
+        title={`Акорди звірив із записом експерт Diez · ${date}`}
       >
         <BadgeCheck size={14} aria-hidden="true" />
-        Перевірено музикантом
+        Акорди перевірено
       </span>
     </div>
   );

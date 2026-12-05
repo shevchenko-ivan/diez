@@ -77,7 +77,7 @@ export interface SongVariant {
   chordVoicings?: Record<string, number>;
   /** Admin-drawn custom shapes per chord name. Appended to that chord's voicing list. */
   customVoicings?: Record<string, ChordDef>;
-  /** When an admin-musician marked these chords as checked («Перевірено
+  /** When an admin-expert marked these chords as checked («Перевірено
    *  музикантом»). Unset = not checked. */
   verifiedAt?: string;
 }
@@ -116,6 +116,6 @@ export interface Song {
   chordVoicings?: Record<string, number>;
   /** Admin-drawn custom shapes per chord name (variant-scoped). */
   customVoicings?: Record<string, ChordDef>;
-  /** The active variant's «Перевірено музикантом» date (set by applyVariant). */
+  /** The active variant's «Акорди перевірено» date (set by applyVariant). */
   verifiedAt?: string;
 }
