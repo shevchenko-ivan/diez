@@ -276,7 +276,7 @@ export function VerifiedBadge() {
           top: "calc(100% + 6px)",
           right: -6,
           width: "max-content",
-          maxWidth: 236,
+          maxWidth: "min(300px, 80vw)",
           padding: "10px 12px",
           borderRadius: 12,
           background: "var(--surface, #F4F2EE)",
