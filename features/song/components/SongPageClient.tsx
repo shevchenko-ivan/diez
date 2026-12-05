@@ -254,7 +254,6 @@ export function VerifiedBadge() {
   }, [open]);
 
   if (!song.verifiedAt) return null;
-  const date = new Date(song.verifiedAt).toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv" });
   return (
     <span ref={ref} className="verified-badge relative inline-flex flex-shrink-0 self-center">
       <button
@@ -276,7 +275,8 @@ export function VerifiedBadge() {
         style={{
           top: "calc(100% + 6px)",
           right: -6,
-          width: 236,
+          width: "max-content",
+          maxWidth: 236,
           padding: "10px 12px",
           borderRadius: 12,
           background: "var(--surface, #F4F2EE)",
@@ -289,13 +289,7 @@ export function VerifiedBadge() {
           whiteSpace: "normal",
         }}
       >
-        <span className="flex items-center gap-1.5 font-bold" style={{ fontSize: 13, color: "var(--orange-text)" }}>
-          <BadgeCheck size={14} aria-hidden="true" /> Перевірено експертом
-        </span>
-        <span className="block mt-1">
-          Акорди цього варіанту звірив із записом експерт Diez. Можна грати без сумнівів.
-        </span>
-        <span className="block mt-1" style={{ color: "var(--text-muted)" }}>Перевірено {date}</span>
+        Акорди цього варіанту перевірені експертом.
       </span>
     </span>
   );
