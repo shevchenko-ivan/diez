@@ -2167,3 +2167,14 @@ html[data-theme="dark"] {
     pointer-events: auto;
   }
 }
+
+/* «Перевірено експертом» popup next to the song title (VerifiedBadge).
+   Hidden until: tapped (data-open), hovered with a mouse — instantly, no
+   delay — or focused from the keyboard. Touch screens skip :hover so a tap
+   toggles it instead of sticking open. */
+.verified-badge-pop { display: none; }
+.verified-badge-pop[data-open] { display: block; }
+.verified-badge:has(button:focus-visible) .verified-badge-pop { display: block; }
+@media (hover: hover) {
+  .verified-badge:hover .verified-badge-pop { display: block; }
+}

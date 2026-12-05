@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   Suspense,
   type ReactNode,
@@ -229,21 +230,67 @@ export function SongHeaderActions() {
 
 /** «Перевірено експертом»: a small icon right after the song title, for the
  *  active variant only — another arrangement of the same song may not be
- *  checked. The words live in the tooltip and for screen readers. */
+ *  checked. Its popup opens instantly on hover (mouse) and on tap (touch);
+ *  a tap outside or Escape closes it. */
 export function VerifiedBadge() {
   const { song } = useSongPage();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   if (!song.verifiedAt) return null;
-  const date = new Date(song.verifiedAt).toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv" });
-  const label = `Перевірено експертом: акорди звірені із записом · ${date}`;
   return (
-    <span
-      role="img"
-      aria-label={label}
-      title={label}
-      className="inline-flex flex-shrink-0 self-center"
-      style={{ color: "var(--orange)" }}
-    >
-      <BadgeCheck size={16} aria-hidden="true" />
+    <span ref={ref} className="verified-badge relative inline-flex flex-shrink-0 self-center">
+      <button
+        type="button"
+        aria-label="Перевірено експертом"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        // 1.45em = the title's line box, so the icon is centred on the text
+        // line exactly; the 16px glyph sits in the middle of it.
+        className="inline-flex items-center justify-center"
+        style={{ height: "1.45em", width: 20, color: "var(--orange)", cursor: "help" }}
+      >
+        <BadgeCheck size={16} aria-hidden="true" />
+      </button>
+      <span
+        role="tooltip"
+        data-open={open || undefined}
+        className="verified-badge-pop absolute z-50 text-left"
+        style={{
+          top: "calc(100% + 6px)",
+          right: -6,
+          width: "max-content",
+          maxWidth: "min(300px, 80vw)",
+          padding: "10px 12px",
+          borderRadius: 12,
+          background: "var(--surface, #F4F2EE)",
+          color: "var(--text)",
+          boxShadow: "0 8px 24px rgba(0,0,0,0.14), 0 2px 6px rgba(0,0,0,0.08)",
+          fontSize: 12,
+          lineHeight: 1.45,
+          fontWeight: 400,
+          letterSpacing: 0,
+          whiteSpace: "normal",
+        }}
+      >
+        Акорди цього варіанту перевірені експертом.
+      </span>
     </span>
   );
 }
