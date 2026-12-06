@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { pingIndexNow } from "@/lib/indexnow";
 import { slugify, dedupeSlug } from "@/lib/slugify";
 import { parseLyricsWithChords } from "../lib/parseLyrics";
-import { extractYoutubeId } from "../lib/youtube";
+import { extractYoutubeId, extractYoutubeLesson } from "../lib/youtube";
 import { revalidateCatalog, type SongRef } from "../lib/revalidate-catalog";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -489,7 +489,7 @@ export async function updateSong(formData: FormData) {
   const youtube_id = extractYoutubeId(formData.get("youtube_id") as string);
   // Lesson video (migration 036). Only sent when the form shows the field.
   const lessonPatch = formData.has("lesson_youtube_id")
-    ? { lesson_youtube_id: extractYoutubeId(formData.get("lesson_youtube_id") as string) }
+    ? { lesson_youtube_id: extractYoutubeLesson(formData.get("lesson_youtube_id") as string) }
     : {};
   const lyricsRaw = (formData.get("lyrics_with_chords") as string)?.trim();
 
@@ -569,7 +569,7 @@ export async function updateSongFull(formData: FormData) {
   const youtube_id = extractYoutubeId(formData.get("youtube_id") as string);
   // Lesson video (migration 036). Only sent when the form shows the field.
   const lessonPatch = formData.has("lesson_youtube_id")
-    ? { lesson_youtube_id: extractYoutubeId(formData.get("lesson_youtube_id") as string) }
+    ? { lesson_youtube_id: extractYoutubeLesson(formData.get("lesson_youtube_id") as string) }
     : {};
 
   if (!title || !artist) throw new Error("Назва та виконавець обов'язкові");

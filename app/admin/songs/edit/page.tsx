@@ -356,8 +356,8 @@ export default async function EditSongPage({
                 <FormField label="Відео-розбір на YouTube (як грати, під текстом)">
                   <input
                     name="lesson_youtube_id"
-                    defaultValue={song.lesson_youtube_id ?? ""}
-                    placeholder="https://youtu.be/... — урок, не кліп"
+                    defaultValue={song.lesson_youtube_id ? `https://youtu.be/${song.lesson_youtube_id}` : ""}
+                    placeholder="https://youtu.be/...?t=12 — урок, не кліп; тайм-код зберігається"
                     className="field-input"
                     style={{ color: "var(--text)" }}
                   />

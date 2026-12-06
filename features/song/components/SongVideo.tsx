@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { Play } from "lucide-react";
+import { parseYoutubeLesson } from "../lib/youtube";
 
 interface SongVideoProps {
-  youtubeId: string;
+  /** Stored lesson value: "<id>" or "<id>?t=<sec>". */
+  lesson: string;
   title: string;
   artist: string;
 }
@@ -14,7 +16,8 @@ interface SongVideoProps {
  * only a lazy thumbnail is rendered — no iframe, no third-party requests.
  * After the tap we mount a youtube-nocookie iframe with autoplay.
  */
-export function SongVideo({ youtubeId, title, artist }: SongVideoProps) {
+export function SongVideo({ lesson, title, artist }: SongVideoProps) {
+  const { id: youtubeId, start } = parseYoutubeLesson(lesson);
   const [active, setActive] = useState(false);
   const label = `Як грати: ${artist} — ${title}`;
 
@@ -32,7 +35,7 @@ export function SongVideo({ youtubeId, title, artist }: SongVideoProps) {
       >
         {active ? (
           <iframe
-            src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0&playsinline=1`}
+            src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0&playsinline=1${start ? `&start=${start}` : ""}`}
             title={label}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             referrerPolicy="strict-origin-when-cross-origin"
