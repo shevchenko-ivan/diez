@@ -389,6 +389,9 @@ export default async function EditSongPage({
                     }}
                   >
                     {v.label}
+                    {v.verified_at && (
+                      <BadgeCheck size={13} aria-label="Перевірено експертом" style={{ color: "var(--orange)" }} />
+                    )}
                     {isPrimary && (
                       <span
                         className="text-[8px] font-bold tracking-widest uppercase px-1 py-0.5"

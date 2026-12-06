@@ -197,7 +197,7 @@ export default async function SongsPaginatedPage({
                 <span className="font-medium text-sm truncate" style={{ color: "var(--text)" }}>
                   {song.title}
                 </span>
-                {song.verifiedAt && <VerifiedMark />}
+                {(song.verifiedAt || song.otherVariantVerified) && <VerifiedMark partial={!song.verifiedAt} />}
               </div>
               <div className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
                 {song.artist}

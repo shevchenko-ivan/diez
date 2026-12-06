@@ -143,34 +143,47 @@ function mapRow(row: Record<string, unknown>): Song {
   };
 }
 
-// «Перевірено експертом» for list views: variant id → verified_at of every
-// checked variant (a handful of rows). List queries can't embed it — the
-// songs_search view has no FK to song_variants — so it is merged in by
-// primary_variant_id. Runs inside the cached list fetchers, so an admin save
-// (revalidateTag "songs" / artist tag) refreshes it with the lists.
-async function fetchVerifiedVariants(): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+// «Перевірено експертом» for list views. Checked variants are a handful of
+// rows, so they are read whole: variant id → verified_at, plus the slugs of
+// songs that have ANY checked variant (to mark songs where only a non-primary
+// arrangement is checked). List queries can't embed this — the songs_search
+// view has no FK to song_variants. Runs inside the cached list fetchers, so an
+// admin save (revalidateTag "songs" / artist tag) refreshes it with the lists.
+async function fetchVerifiedVariants(): Promise<{ byVariant: Map<string, string>; slugs: Set<string> }> {
+  const byVariant = new Map<string, string>();
+  const songIds = new Set<string>();
   const pageSize = 1000;
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await getClient()
       .from("song_variants")
-      .select("id, verified_at")
+      .select("id, song_id, verified_at")
       .not("verified_at", "is", null)
       .range(from, from + pageSize - 1);
-    if (error || !data) return out;
-    for (const r of data as { id: string; verified_at: string }[]) out.set(r.id, r.verified_at);
-    if (data.length < pageSize) return out;
+    if (error || !data) break;
+    for (const r of data as { id: string; song_id: string; verified_at: string }[]) {
+      byVariant.set(r.id, r.verified_at);
+      songIds.add(r.song_id);
+    }
+    if (data.length < pageSize) break;
   }
+  const slugs = new Set<string>();
+  if (songIds.size > 0) {
+    const { data } = await getClient().from("songs").select("slug").in("id", [...songIds]);
+    for (const r of (data ?? []) as { slug: string }[]) slugs.add(r.slug);
+  }
+  return { byVariant, slugs };
 }
 
-/** Marks list songs whose primary variant (the one a card opens) is checked. */
+/** Marks list songs: `verifiedAt` when the primary variant (the one a card
+ *  opens) is checked, `otherVariantVerified` when only another one is. */
 async function withVerified(songs: Song[]): Promise<Song[]> {
   if (songs.length === 0) return songs;
-  const verified = await fetchVerifiedVariants();
-  if (verified.size === 0) return songs;
+  const { byVariant, slugs } = await fetchVerifiedVariants();
+  if (slugs.size === 0) return songs;
   return songs.map((s) => {
-    const at = s.primaryVariantId ? verified.get(s.primaryVariantId) : undefined;
-    return at ? { ...s, verifiedAt: at } : s;
+    if (!slugs.has(s.slug)) return s;
+    const at = s.primaryVariantId ? byVariant.get(s.primaryVariantId) : undefined;
+    return at ? { ...s, verifiedAt: at } : { ...s, otherVariantVerified: true };
   });
 }
 

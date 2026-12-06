@@ -20,6 +20,7 @@ interface Song {
   sourceViews?: number;
   createdAt?: string;
   verifiedAt?: string;
+  otherVariantVerified?: boolean;
 }
 
 interface Props {
@@ -188,7 +189,7 @@ export function ArtistSongsList({ songs, showSearch = true, sortable = false }: 
                 <Link prefetch={false} href={`/songs/${song.slug}`} className="flex-1 min-w-0">
                   <div className="flex items-center gap-1 min-w-0">
                     <span className="font-medium text-sm truncate" style={{ color: "var(--text)" }}>{song.title}</span>
-                    {song.verifiedAt && <VerifiedMark />}
+                    {(song.verifiedAt || song.otherVariantVerified) && <VerifiedMark partial={!song.verifiedAt} />}
                   </div>
                   <div className="text-xs truncate" style={{ color: "var(--text-muted)" }}>{song.artist}</div>
                 </Link>

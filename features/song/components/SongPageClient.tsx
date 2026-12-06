@@ -12,7 +12,9 @@ import {
   type ReactNode,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { BadgeCheck, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
+import Link from "next/link";
+import { VerifiedIcon } from "./VerifiedMark";
 import type { Song } from "../types";
 import { applyVariant } from "../lib/variants";
 import { takeBeginnerEntry } from "../lib/beginner-entry";
@@ -228,9 +230,9 @@ export function SongHeaderActions() {
   );
 }
 
-/** «Перевірено експертом»: a small icon right after the song title, for the
- *  active variant only — another arrangement of the same song may not be
- *  checked. Its popup opens instantly on hover (mouse) and on tap (touch);
+/** «Перевірено експертом»: a small icon right after the song title. Solid
+ *  when the active variant is checked; dashed when it is not but another
+ *  arrangement of the song is — its popup then links to that variant. Its popup opens instantly on hover (mouse) and on tap (touch);
  *  a tap outside or Escape closes it. */
 export function VerifiedBadge() {
   const { song } = useSongPage();
@@ -253,12 +255,16 @@ export function VerifiedBadge() {
     };
   }, [open]);
 
-  if (!song.verifiedAt) return null;
+  const others = song.verifiedAt
+    ? []
+    : (song.variants ?? []).filter((v) => v.verifiedAt && v.id !== song.activeVariantId);
+  if (!song.verifiedAt && others.length === 0) return null;
+  const partial = !song.verifiedAt;
   return (
     <span ref={ref} className="verified-badge relative inline-flex flex-shrink-0 self-center">
       <button
         type="button"
-        aria-label="Перевірено експертом"
+        aria-label={partial ? "Перевірено експертом інший варіант" : "Перевірено експертом"}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         // 1.45em = the title's line box, so the icon is centred on the text
@@ -266,7 +272,7 @@ export function VerifiedBadge() {
         className="inline-flex items-center justify-center"
         style={{ height: "1.45em", width: 20, color: "var(--orange)", cursor: "help" }}
       >
-        <BadgeCheck size={16} aria-hidden="true" />
+        <VerifiedIcon size={16} partial={partial} />
       </button>
       <span
         role="tooltip"
@@ -289,7 +295,28 @@ export function VerifiedBadge() {
           whiteSpace: "normal",
         }}
       >
-        Акорди цього варіанту перевірені експертом.
+        {partial ? (
+          <>
+            Цей варіант ще не перевіряли. Експерт перевірив{" "}
+            {others.map((v, i) => (
+              <span key={v.id}>
+                {i > 0 && ", "}
+                <Link
+                  prefetch={false}
+                  href={`?v=${v.id}`}
+                  onClick={() => setOpen(false)}
+                  className="font-semibold underline"
+                  style={{ color: "var(--orange-text, var(--orange))" }}
+                >
+                  «{v.label}»
+                </Link>
+              </span>
+            ))}
+            .
+          </>
+        ) : (
+          "Акорди цього варіанту перевірені експертом."
+        )}
       </span>
     </span>
   );

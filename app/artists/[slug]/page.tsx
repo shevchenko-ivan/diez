@@ -211,6 +211,7 @@ export default async function ArtistPage({
             sourceViews: s.sourceViews,
             createdAt: s.createdAt,
             verifiedAt: s.verifiedAt,
+            otherVariantVerified: s.otherVariantVerified,
           }))}
         />
     </PageShell>

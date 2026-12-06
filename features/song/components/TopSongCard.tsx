@@ -18,6 +18,8 @@ export interface TopSongCardProps {
   lcpPriority?: boolean;
   /** Primary variant's «Перевірено експертом» date — shows the icon. */
   verifiedAt?: string;
+  /** Only a non-primary variant is checked — shows the dashed icon. */
+  otherVariantVerified?: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ export function TopSongCard({
   eagerCover,
   lcpPriority,
   verifiedAt,
+  otherVariantVerified,
 }: TopSongCardProps) {
   const lite = useLiteMode();
   const fallbackColor = coverColor || "#C8D5E8";
@@ -97,7 +100,7 @@ export function TopSongCard({
           style={{ color: "var(--text)", letterSpacing: "-0.01em" }}
         >
           <span className="truncate">{title}</span>
-          {verifiedAt && <VerifiedMark size={13} />}
+          {(verifiedAt || otherVariantVerified) && <VerifiedMark size={13} partial={!verifiedAt} />}
         </p>
         <p
           className="text-xs truncate"
