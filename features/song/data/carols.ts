@@ -16,6 +16,8 @@ export interface Carol {
   slug: string;
   title: string;
   kind: CarolKind;
+  /** Feast the song belongs to, when narrower than its kind (19 Dec). */
+  feast?: "миколая";
 }
 
 export const CAROLS: Carol[] = [
@@ -31,8 +33,8 @@ export const CAROLS: Carol[] = [
   { slug: "prechystaya-diva", title: "Пречистая Діва", kind: "колядка" },
   { slug: "oy-v-poli-vyshnya-stoyala", title: "Ой в полі вишня стояла", kind: "колядка" },
   { slug: "sumnyy-buv-svyat-vechir", title: "Сумний був свят-вечір", kind: "колядка" },
-  { slug: "khodyt-po-zemli-svyatyy-mykolay", title: "Ходить по землі Святий Миколай", kind: "колядка" },
-  { slug: "oy-khto-khto-mykolaya-lyubyt", title: "Ой хто, хто Миколая любить", kind: "колядка" },
+  { slug: "khodyt-po-zemli-svyatyy-mykolay", title: "Ходить по землі Святий Миколай", kind: "колядка", feast: "миколая" },
+  { slug: "oy-khto-khto-mykolaya-lyubyt", title: "Ой хто, хто Миколая любить", kind: "колядка", feast: "миколая" },
   { slug: "shchedryk", title: "Щедрик", kind: "щедрівка" },
   { slug: "oy-shchedryy-vechir-hospodaronku", title: "Ой щедрий вечір, господароньку", kind: "щедрівка" },
   { slug: "shchedrivka-oy-syvaya-tay-zozulenka", title: "Ой сивая та й зозуленька", kind: "щедрівка" },
@@ -40,6 +42,21 @@ export const CAROLS: Carol[] = [
 ];
 
 const BY_SLUG = new Map(CAROLS.map((c) => [c.slug, c]));
+
+// Songs of the same feast go first in «Ще колядки»: Миколай → Миколай,
+// щедрівки → щедрівки, колядки → колядки.
+export function carolGroup(c: Carol): string {
+  return c.feast ?? c.kind;
+}
+
+/** Other carols, the ones of `slug`'s feast first, list order kept within. */
+export function carolsByFeast(slug: string): Carol[] {
+  const self = BY_SLUG.get(slug);
+  const others = CAROLS.filter((c) => c.slug !== slug);
+  if (!self) return others;
+  const g = carolGroup(self);
+  return [...others.filter((c) => carolGroup(c) === g), ...others.filter((c) => carolGroup(c) !== g)];
+}
 
 export function getCarol(slug: string): Carol | undefined {
   return BY_SLUG.get(slug);
