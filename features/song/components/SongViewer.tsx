@@ -9,6 +9,7 @@ import { Gauge, Minus, Plus, ChevronDown, AArrowDown, AArrowUp, Sparkles, Pause,
 import { transposeChord, ChordPanel, ChordHover, useVoicings } from "./ChordDiagram";
 import { useScrollFade, buildFadeMask } from "@/shared/hooks/useScrollFade";
 import { SongPlayer } from "./SongPlayer";
+import { SongVideo } from "./SongVideo";
 import { ControlBlock } from "@/shared/components/ControlBlock";
 import { useFocusMode } from "@/shared/hooks/useFocusMode";
 import { useShowTabs } from "@/shared/hooks/useShowTabs";
@@ -1275,6 +1276,11 @@ export function SongViewer({
               ];
             })()}
           </div>
+
+          {/* Inline video under the lyrics (facade until tapped). */}
+          {song.youtubeId && (
+            <SongVideo youtubeId={song.youtubeId} title={song.title} artist={song.artist} />
+          )}
         </div>
 
         {/* ── RIGHT: Controls (sticky) ─────────────────────────────────────── */}
