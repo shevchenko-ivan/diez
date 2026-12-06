@@ -14,8 +14,6 @@ interface AdminSong {
   title: string;
   artist: string;
   views: number;
-  source_popularity: number | null;
-  source_views: number | null;
   status: string;
   created_at: string;
   submitted_by: string | null;
@@ -26,13 +24,6 @@ interface SubmitterInfo {
   email: string | null;
   total: number;
   approved: number;
-}
-
-function formatPopularity(n: number | null): string {
-  if (n == null) return "—";
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
 }
 
 function formatRelativeUa(iso: string): string {
@@ -199,8 +190,6 @@ export function SongsAdminTable({ songs, tab, sort, dir, tabParam, submitters = 
           <AdminTh><SortLink col="artist" label="Виконавець" sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
           {showSubmitter && <AdminTh title="Хто запропонував пісню">Запропонував</AdminTh>}
           <AdminTh><SortLink col="views" label="Перегляди" sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
-          <AdminTh title="Популярність за Deezer rank"><SortLink col="source_popularity" label="Джерело" sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
-          <AdminTh className="w-12"><SortLink col="source_views" title="Перегляди на джерелі" label={<Eye size={13} />} sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
           <AdminTh><SortLink col="created_at" label="Додано" sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
           <AdminTh className="text-right">Дії</AdminTh>
         </>}
@@ -252,9 +241,7 @@ export function SongsAdminTable({ songs, tab, sort, dir, tabParam, submitters = 
                 </td>
               );
             })()}
-            <td className="px-4 py-3 font-mono text-xs opacity-70">{song.views}</td>
-            <td className="px-4 py-3 font-mono text-xs opacity-70" title={song.source_popularity?.toLocaleString() ?? ""}>{formatPopularity(song.source_popularity)}</td>
-            <td className="px-4 py-3 font-mono text-xs opacity-70" title={song.source_views?.toLocaleString() ?? ""}>{formatPopularity(song.source_views)}</td>
+            <td className="px-4 py-3 font-mono text-xs opacity-70">{song.views.toLocaleString("uk-UA")}</td>
             <td className="px-4 py-3 text-xs opacity-70 whitespace-nowrap" title={new Date(song.created_at).toLocaleString("uk-UA")}>{formatRelativeUa(song.created_at)}</td>
             <td className="px-4 py-3">
               <div className="flex items-center justify-end gap-1">

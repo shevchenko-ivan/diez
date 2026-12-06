@@ -21,8 +21,6 @@ interface AdminSong {
   title: string;
   artist: string;
   views: number;
-  source_popularity: number | null;
-  source_views: number | null;
   status: string;
   created_at: string;
   submitted_by: string | null;
@@ -39,8 +37,6 @@ const SORT_COLUMNS: Record<string, string> = {
   title: "title",
   artist: "artist",
   views: "views",
-  source_popularity: "source_popularity",
-  source_views: "source_views",
   created_at: "created_at",
 };
 
@@ -76,23 +72,59 @@ export default async function AdminSongsPage({
     .select("id", { count: "exact", head: true })
     .eq("status", "pending");
 
-  let query = admin
-    .from("songs")
-    .select("id, slug, title, artist, views, source_popularity, source_views, status, created_at, submitted_by", { count: "exact" })
-    .eq("status", tab);
-
-  if (q) {
-    const escaped = q.replace(/[%,()]/g, "\\$&");
-    query = query.or(`title.ilike.%${escaped}%,artist.ilike.%${escaped}%`);
-  }
+  // Перегляди на diez лічаться у song_variants.views (RPC increment_variant_views);
+  // songs.views застаріле й не оновлюється. Тож перегляди пісні = сума її варіантів.
+  const SELECT = "id, slug, title, artist, status, created_at, submitted_by";
+  const baseQuery = () => {
+    let qb = admin.from("songs").select(SELECT, { count: "exact" }).eq("status", tab);
+    if (q) {
+      const escaped = q.replace(/[%,()]/g, "\\$&");
+      qb = qb.or(`title.ilike.%${escaped}%,artist.ilike.%${escaped}%`);
+    }
+    return qb;
+  };
 
   const from = (pageNum - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
-  const { data: songs, count } = await query
-    .order(SORT_COLUMNS[sortKey], { ascending: sortDir === "asc", nullsFirst: false })
-    .range(from, to);
+  let rows: Omit<AdminSong, "views">[] = [];
+  let count: number | null = null;
+  const viewsById = new Map<string, number>();
 
-  const list = (songs ?? []) as AdminSong[];
+  if (sortKey === "views") {
+    // Сортування за агрегатом PostgREST не вміє — збираємо всі пісні вкладки
+    // й усі лічильники варіантів (з пагінацією через 1000-рядковий ліміт), сортуємо тут.
+    const all: Omit<AdminSong, "views">[] = [];
+    for (let off = 0; ; off += 1000) {
+      const { data, count: c } = await baseQuery().order("id").range(off, off + 999);
+      if (off === 0) count = c;
+      all.push(...((data ?? []) as Omit<AdminSong, "views">[]));
+      if (!data || data.length < 1000) break;
+    }
+    for (let off = 0; ; off += 1000) {
+      const { data } = await admin.from("song_variants").select("song_id, views").order("id").range(off, off + 999);
+      for (const v of data ?? []) viewsById.set(v.song_id, (viewsById.get(v.song_id) ?? 0) + (v.views ?? 0));
+      if (!data || data.length < 1000) break;
+    }
+    const sign = sortDir === "asc" ? 1 : -1;
+    all.sort((a, b) => sign * ((viewsById.get(a.id) ?? 0) - (viewsById.get(b.id) ?? 0)));
+    rows = all.slice(from, to + 1);
+  } else {
+    const { data, count: c } = await baseQuery()
+      .order(SORT_COLUMNS[sortKey], { ascending: sortDir === "asc", nullsFirst: false })
+      .range(from, to);
+    rows = (data ?? []) as Omit<AdminSong, "views">[];
+    count = c;
+    if (rows.length > 0) {
+      const { data: variants } = await admin
+        .from("song_variants")
+        .select("song_id, views")
+        .in("song_id", rows.map((r) => r.id))
+        .range(0, 9999);
+      for (const v of variants ?? []) viewsById.set(v.song_id, (viewsById.get(v.song_id) ?? 0) + (v.views ?? 0));
+    }
+  }
+
+  const list: AdminSong[] = rows.map((r) => ({ ...r, views: viewsById.get(r.id) ?? 0 }));
 
   // Хто запропонував пісню + його історія (скільки подав / скільки схвалено).
   // Показуємо лише на вкладці модерації — у скрейплених пісень submitted_by порожній.
