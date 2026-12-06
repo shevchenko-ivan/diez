@@ -210,6 +210,7 @@ export default async function ArtistPage({
             views: s.views,
             sourceViews: s.sourceViews,
             createdAt: s.createdAt,
+            verifiedAt: s.verifiedAt,
           }))}
         />
     </PageShell>

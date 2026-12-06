@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, X, Music, ArrowUpDown } from "lucide-react";
 import { SongCover } from "@/shared/components/SongCover";
+import { VerifiedMark } from "@/features/song/components/VerifiedMark";
 import { SaveHeartButton } from "@/features/song/components/SaveHeartButton";
 import { EmptyState } from "@/shared/components/EmptyState";
 
@@ -18,6 +19,7 @@ interface Song {
   views?: number;
   sourceViews?: number;
   createdAt?: string;
+  verifiedAt?: string;
 }
 
 interface Props {
@@ -184,7 +186,10 @@ export function ArtistSongsList({ songs, showSearch = true, sortable = false }: 
                   />
                 </div>
                 <Link prefetch={false} href={`/songs/${song.slug}`} className="flex-1 min-w-0">
-                  <div className="font-medium text-sm truncate" style={{ color: "var(--text)" }}>{song.title}</div>
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span className="font-medium text-sm truncate" style={{ color: "var(--text)" }}>{song.title}</span>
+                    {song.verifiedAt && <VerifiedMark />}
+                  </div>
                   <div className="text-xs truncate" style={{ color: "var(--text-muted)" }}>{song.artist}</div>
                 </Link>
                 <span
