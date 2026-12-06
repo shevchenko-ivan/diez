@@ -111,11 +111,22 @@ export async function createStrumPattern(
     const strokes = parseStrokes(formData.get("strokes") as string);
     if (!strokes) throw new Error("Патерн порожній — додайте хоча б один удар");
 
-    // Append at the end.
-    const { data: existing } = await admin
+    // Optional: a variant's own pattern (migration 037). The variant must
+    // belong to this song.
+    const rawVariant = (formData.get("variantId") as string | null) || null;
+    const variantId = rawVariant ? assertUuid(rawVariant, "ID варіанта") : null;
+    if (variantId) {
+      const { data: v } = await admin.from("song_variants").select("song_id").eq("id", variantId).single();
+      if (!v || v.song_id !== songId) throw new Error("Варіант не належить пісні");
+    }
+
+    // Append at the end of this scope (song-level or the variant's own).
+    let lastQuery = admin
       .from("song_strumming_patterns")
       .select("position")
-      .eq("song_id", songId)
+      .eq("song_id", songId);
+    lastQuery = variantId ? lastQuery.eq("variant_id", variantId) : lastQuery;
+    const { data: existing } = await lastQuery
       .order("position", { ascending: false })
       .limit(1);
     const nextPosition = existing && existing.length > 0 ? (existing[0].position as number) + 1 : 0;
@@ -132,6 +143,7 @@ export async function createStrumPattern(
         tempo,
         note_length: noteLength,
         strokes,
+        ...(variantId ? { variant_id: variantId } : {}),
       })
       .select("id, position")
       .single();

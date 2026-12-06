@@ -456,8 +456,13 @@ async function updateMySubmissionImpl(
       .eq("id", song.primary_variant_id);
   }
 
-  // Replace strumming patterns wholesale — simplest correct sync for an edit.
-  await admin.from("song_strumming_patterns").delete().eq("song_id", songId);
+  // Replace the song-level strumming wholesale — simplest correct sync for an
+  // edit. Variants' own patterns (variant_id, migration 037) are the admin's
+  // and stay; before 037 the filter column is missing, so delete them all.
+  const del = await admin.from("song_strumming_patterns").delete().eq("song_id", songId).is("variant_id", null);
+  if (del.error?.code === "42703") {
+    await admin.from("song_strumming_patterns").delete().eq("song_id", songId);
+  }
   const rows = parsePatternRows(formData.get("strumming_patterns") as string | null, songId);
   if (rows.length > 0) await admin.from("song_strumming_patterns").insert(rows);
 
