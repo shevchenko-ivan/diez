@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createVariant } from "@/features/song/actions/admin";
 import { AutoResizeTextarea } from "../../edit/AutoResizeTextarea";
-import { Save } from "lucide-react";
+import { Save, BadgeCheck } from "lucide-react";
 
 export const metadata = { title: "Новий варіант — Diez" };
 
@@ -83,6 +83,19 @@ export default async function NewVariantPage({
             <label className="flex items-center gap-3 text-sm font-bold" style={{ color: "var(--text)" }}>
               <input type="checkbox" name="make_primary" className="w-4 h-4" />
               Зробити основним варіантом
+            </label>
+
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input type="checkbox" name="verified" className="mt-1 w-4 h-4 accent-[var(--orange)]" />
+              <span>
+                <span className="flex items-center gap-1.5 text-sm font-bold" style={{ color: "var(--text)" }}>
+                  <BadgeCheck size={16} style={{ color: "var(--orange)" }} />
+                  Перевірено експертом
+                </span>
+                <span className="block text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                  Поставте галочку, якщо акорди цього варіанту звірені із записом.
+                </span>
+              </span>
             </label>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } 
 import Link from "next/link";
 import { Music } from "lucide-react";
 import { SongCover } from "@/shared/components/SongCover";
+import { VerifiedMark } from "@/features/song/components/VerifiedMark";
 import { type Song } from "@/features/song/types";
 import { SaveHeartButton } from "@/features/song/components/SaveHeartButton";
 import { EmptyState } from "@/shared/components/EmptyState";
@@ -130,7 +131,10 @@ export function SongsInfiniteList({
                 />
               </div>
               <Link prefetch={false} href={`/songs/${song.slug}`} className="flex-1 min-w-0">
-                <div className="font-medium text-sm truncate" style={{ color: "var(--text)" }}>{song.title}</div>
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="font-medium text-sm truncate" style={{ color: "var(--text)" }}>{song.title}</span>
+                  {(song.verifiedAt || song.otherVariantVerified) && <VerifiedMark partial={!song.verifiedAt} />}
+                </div>
                 <div className="text-xs truncate" style={{ color: "var(--text-muted)" }}>{song.artist}</div>
               </Link>
               <span

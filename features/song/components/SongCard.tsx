@@ -11,6 +11,7 @@ import { useLiteMode } from "@/shared/components/LiteModeProvider";
 import { SongCover } from "@/shared/components/SongCover";
 import { coverThumb } from "@/lib/utils";
 import { SaveHeartButton } from "./SaveHeartButton";
+import { VerifiedMark } from "./VerifiedMark";
 
 // ── Song card (grid) ─────────────────────────────────────────────────────────
 
@@ -30,6 +31,10 @@ export interface SongCardProps {
   transpose?: number;
   /** Hide the save-heart overlay (e.g. song-page recommendation grids). */
   hideSave?: boolean;
+  /** Primary variant's «Перевірено експертом» date — shows the icon. */
+  verifiedAt?: string;
+  /** Only a non-primary variant is checked — shows the dashed icon. */
+  otherVariantVerified?: boolean;
 }
 
 export function SongCard({ ...props }: SongCardProps) {
@@ -100,8 +105,9 @@ export function SongCard({ ...props }: SongCardProps) {
       )}
 
       <div className="top-song-card-caption text-center mt-2 px-1">
-        <p className="font-medium text-sm truncate" style={{ color: "var(--text)", letterSpacing: "-0.01em" }}>
-          {props.title}
+        <p className="flex items-center justify-center gap-1 font-medium text-sm" style={{ color: "var(--text)", letterSpacing: "-0.01em" }}>
+          <span className="truncate">{props.title}</span>
+          {(props.verifiedAt || props.otherVariantVerified) && <VerifiedMark size={13} partial={!props.verifiedAt} />}
         </p>
         <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
           {props.artist}

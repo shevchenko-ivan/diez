@@ -125,4 +125,6 @@ export interface Song {
   customVoicings?: Record<string, ChordDef>;
   /** The active variant's «Перевірено експертом» date (set by applyVariant). */
   verifiedAt?: string;
+  /** List views only: the primary variant is not checked, another one is. */
+  otherVariantVerified?: boolean;
 }

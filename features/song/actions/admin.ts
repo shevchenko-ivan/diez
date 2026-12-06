@@ -241,6 +241,7 @@ export async function createVariant(formData: FormData) {
   const capo = formData.get("capo") ? Number(formData.get("capo")) : null;
   const lyricsRaw = (formData.get("lyrics_with_chords") as string)?.trim();
   const makePrimary = formData.get("make_primary") === "on";
+  const verified = formData.get("verified") === "on";
 
   if (!lyricsRaw) throw new Error("Потрібен текст з акордами");
 
@@ -262,6 +263,7 @@ export async function createVariant(formData: FormData) {
       author_id: adminId,
       ...(voicings ? { chord_voicings: voicings } : {}),
       ...(customVoicings ? { custom_voicings: customVoicings } : {}),
+      ...(verified ? { verified_at: new Date().toISOString(), verified_by: adminId } : {}),
     })
     .select("id")
     .single();
@@ -270,6 +272,13 @@ export async function createVariant(formData: FormData) {
 
   if (makePrimary) {
     await admin.from("songs").update({ primary_variant_id: variant.id }).eq("id", songId);
+  }
+
+  // A checked variant (or a new primary) changes the «Перевірено» icon in
+  // song lists and cards, which are cached under "songs" + the artist tag.
+  if (verified || makePrimary) {
+    const refs = await getSongRefs([songId]);
+    revalidateCatalog(refs, refs[0]?.status ?? null);
   }
 
   const slug = await getSongSlug(songId);
@@ -377,6 +386,18 @@ export async function setPrimaryVariant(formData: FormData) {
     .update({ primary_variant_id: variantId })
     .eq("id", songId);
   if (error) throw new Error(`Помилка: ${error.message}`);
+
+  // The list/card «Перевірено» icon follows the primary variant: refresh the
+  // list caches only when this song has a checked variant at all.
+  const { count: checkedCount } = await admin
+    .from("song_variants")
+    .select("id", { count: "exact", head: true })
+    .eq("song_id", songId)
+    .not("verified_at", "is", null);
+  if (checkedCount) {
+    const refs = await getSongRefs([songId]);
+    revalidateCatalog(refs, refs[0]?.status ?? null);
+  }
 
   const slug = await getSongSlug(songId);
   // Variant edits change only this song's page (songs.chords and the list

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getSongsPage } from "@/features/song/services/songs";
 import { PageShell } from "@/shared/components/PageShell";
 import { SongCover } from "@/shared/components/SongCover";
+import { VerifiedMark } from "@/features/song/components/VerifiedMark";
 import { siteUrl, jsonLdScript } from "@/lib/utils";
 
 /**
@@ -192,8 +193,11 @@ export default async function SongsPaginatedPage({
               />
             </div>
             <Link prefetch={false} href={`/songs/${song.slug}`} className="flex-1 min-w-0">
-              <div className="font-medium text-sm truncate" style={{ color: "var(--text)" }}>
-                {song.title}
+              <div className="flex items-center gap-1 min-w-0">
+                <span className="font-medium text-sm truncate" style={{ color: "var(--text)" }}>
+                  {song.title}
+                </span>
+                {(song.verifiedAt || song.otherVariantVerified) && <VerifiedMark partial={!song.verifiedAt} />}
               </div>
               <div className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
                 {song.artist}

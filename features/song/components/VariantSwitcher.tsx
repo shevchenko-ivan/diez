@@ -65,7 +65,12 @@ export function VariantSwitcher({ variants, activeVariantId, addVariantHref }: P
           justifyContent: "space-between",
         }}
       >
-        <span className="truncate">{active?.label ?? "Основний"}</span>
+        <span className="flex items-center gap-1 min-w-0">
+          <span className="truncate">{active?.label ?? "Основний"}</span>
+          {active?.verifiedAt && (
+            <BadgeCheck size={13} aria-label="Перевірено експертом" className="flex-shrink-0" style={{ color: "var(--orange)" }} />
+          )}
+        </span>
         <ChevronDown size={14} style={{ opacity: 0.6 }} />
       </button>
 
@@ -94,6 +99,9 @@ export function VariantSwitcher({ variants, activeVariantId, addVariantHref }: P
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold">{v.label}</span>
+                        {v.verifiedAt && (
+                          <BadgeCheck size={14} aria-hidden="true" className="flex-shrink-0" style={{ color: "var(--orange)" }} />
+                        )}
                         {v.isPrimary && (
                           <span
                             className="text-[9px] font-bold tracking-widest uppercase px-1.5 py-0.5"
@@ -111,10 +119,10 @@ export function VariantSwitcher({ variants, activeVariantId, addVariantHref }: P
                         className="flex items-center gap-3 mt-0.5 text-[11px]"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        <span>{formatDate(v.createdAt)}</span>
+                        <span className="whitespace-nowrap">{formatDate(v.createdAt)}</span>
                         {v.verifiedAt && (
-                          <span className="inline-flex items-center gap-1" style={{ color: "var(--orange-text)" }}>
-                            <BadgeCheck size={11} /> Перевірено
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap" style={{ color: "var(--orange-text)" }}>
+                            Перевірено
                           </span>
                         )}
                         <span className="inline-flex items-center gap-1">
