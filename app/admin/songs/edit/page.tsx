@@ -141,11 +141,19 @@ export default async function EditSongPage({
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!id || !UUID_RE.test(id)) redirect("/admin/songs");
 
-  const { data: song } = await admin
+  const SONG_EDIT_COLUMNS = "id, slug, title, artist, album, genre, time_signature, difficulty, status, cover_image, cover_color, youtube_id, primary_variant_id";
+  // `lesson_youtube_id` comes with migration 036; until it is applied the
+  // field is hidden and the form keeps working.
+  const first = await admin
     .from("songs")
-    .select("id, slug, title, artist, album, genre, time_signature, difficulty, status, cover_image, cover_color, youtube_id, primary_variant_id")
+    .select(`${SONG_EDIT_COLUMNS}, lesson_youtube_id`)
     .eq("id", id)
-    .single();
+    .single<Record<string, any>>(); // eslint-disable-line @typescript-eslint/no-explicit-any
+  let song = first.data;
+  const hasLessonColumn = first.error?.code !== "42703";
+  if (!hasLessonColumn) {
+    ({ data: song } = await admin.from("songs").select(SONG_EDIT_COLUMNS).eq("id", id).single<Record<string, any>>()); // eslint-disable-line @typescript-eslint/no-explicit-any
+  }
 
   if (!song) redirect("/admin/songs");
 
@@ -343,6 +351,18 @@ export default async function EditSongPage({
                   style={{ color: "var(--text)" }}
                 />
               </FormField>
+
+              {hasLessonColumn && (
+                <FormField label="Відео-розбір на YouTube (як грати, під текстом)">
+                  <input
+                    name="lesson_youtube_id"
+                    defaultValue={song.lesson_youtube_id ?? ""}
+                    placeholder="https://youtu.be/... — урок, не кліп"
+                    className="field-input"
+                    style={{ color: "var(--text)" }}
+                  />
+                </FormField>
+              )}
             </div>
           </div>
 
