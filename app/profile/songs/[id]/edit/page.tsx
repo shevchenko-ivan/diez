@@ -40,11 +40,12 @@ export default async function EditSongPage({ params }: { params: Promise<{ id: s
 
   const { data: patternRows } = await admin
     .from("song_strumming_patterns")
-    .select("id, position, name, tempo, note_length, strokes")
+    .select("*")
     .eq("song_id", id)
     .order("position", { ascending: true });
 
-  const patterns: StrumPattern[] = (patternRows ?? []).map((p) => ({
+  // Song-level only: a variant's own patterns (variant_id) are the admin's.
+  const patterns: StrumPattern[] = (patternRows ?? []).filter((p) => !p.variant_id).map((p) => ({
     id: p.id as string,
     position: (p.position as number) ?? 0,
     name: (p.name as string) ?? "Бій",

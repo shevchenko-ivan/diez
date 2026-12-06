@@ -6,8 +6,9 @@ import type { Song } from "../types";
 // bundled for the client.
 
 // Apply an active variant on top of the base song fields — swaps sections,
-// chords, key, capo. (Tempo/strumming live in song_strumming_patterns, which
-// are per-song; the viewer hides them for chord-less variants.)
+// chords, key, capo. Strumming and the lesson video are the variant's own
+// when it has them, otherwise the song's (the viewer still hides strumming
+// for chord-less variants).
 export function applyVariant(song: Song, variantId: string | undefined): Song {
   if (!song.variants || song.variants.length === 0) return song;
   const target =
@@ -28,5 +29,7 @@ export function applyVariant(song: Song, variantId: string | undefined): Song {
     chordVoicings: target.chordVoicings ?? song.chordVoicings,
     customVoicings: target.customVoicings ?? song.customVoicings,
     verifiedAt: target.verifiedAt,
+    strumPatterns: target.strumPatterns?.length ? target.strumPatterns : song.strumPatterns,
+    lessonYoutubeId: target.lessonYoutubeId ?? song.lessonYoutubeId,
   };
 }

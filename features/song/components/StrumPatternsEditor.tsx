@@ -19,6 +19,11 @@ interface Props {
    *  form (draft mode): patterns are collected locally and serialized into a
    *  hidden `strumming_patterns` input the parent form submits. */
   songId?: string;
+  /** Admin: patterns belong to this variant only (they replace the song's
+   *  patterns on it). Omit for song-level patterns. */
+  variantId?: string;
+  /** Replaces the default description under the heading. */
+  hint?: string;
   initial: StrumPattern[];
   /** Personal "save as template" (localStorage presets). Off for regular users
    *  building a one-off strum for a single song. Defaults to true (admin). */
@@ -45,7 +50,7 @@ const NOTE_LENGTHS: { value: NoteLength; label: string }[] = [
  * song has no rhythm. The toggle is purely UI — patterns persist either way
  * (the viewer just hides the block when there are no patterns).
  */
-export function StrumPatternsEditor({ songId, initial, allowTemplates = true, autoOpenForm = false }: Props) {
+export function StrumPatternsEditor({ songId, variantId, hint, initial, allowTemplates = true, autoOpenForm = false }: Props) {
   const draft = !songId;
   const [patterns, setPatterns] = useState<StrumPattern[]>(initial);
   const [editingId, setEditingId] = useState<string | null>(autoOpenForm && initial.length > 0 ? initial[0].id : null);
@@ -88,7 +93,7 @@ export function StrumPatternsEditor({ songId, initial, allowTemplates = true, au
           </h2>
           {expanded && (
             <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
-              Кілька патернів для різних частин пісні (Main, Pre-Chorus, Chorus...). Кожен зі своїм темпом, тривалістю ноти, акцентами.
+              {hint ?? "Кілька патернів для різних частин пісні (Main, Pre-Chorus, Chorus...). Кожен зі своїм темпом, тривалістю ноти, акцентами."}
             </p>
           )}
         </div>
@@ -135,6 +140,7 @@ export function StrumPatternsEditor({ songId, initial, allowTemplates = true, au
       {adding ? (
         <PatternForm
           songId={songId}
+          variantId={variantId}
           draft={draft}
           allowTemplates={allowTemplates}
           onSaved={handleSaved}
@@ -212,6 +218,7 @@ function StrokesPreview({ strokes }: { strokes: Stroke[] }) {
 
 interface FormProps {
   songId?: string;
+  variantId?: string;
   /** Draft mode (add-song form): collect locally, no server persistence. */
   draft?: boolean;
   /** Allow saving the pattern as a personal localStorage template. */
@@ -222,7 +229,7 @@ interface FormProps {
   onDeleted?: (id: string) => void;
 }
 
-function PatternForm({ songId, draft, allowTemplates = true, initial, onSaved, onCancel, onDeleted }: FormProps) {
+function PatternForm({ songId, variantId, draft, allowTemplates = true, initial, onSaved, onCancel, onDeleted }: FormProps) {
   const [name, setName] = useState(initial?.name ?? "Main Pattern");
   const [tempo, setTempo] = useState(initial?.tempo ?? 100);
   const [noteLength, setNoteLength] = useState<NoteLength>(initial?.noteLength ?? "1/8");
@@ -342,7 +349,10 @@ function PatternForm({ songId, draft, allowTemplates = true, initial, onSaved, o
     }
 
     const fd = new FormData();
-    if (isCreating) fd.set("songId", songId as string);
+    if (isCreating) {
+      fd.set("songId", songId as string);
+      if (variantId) fd.set("variantId", variantId);
+    }
     else fd.set("id", initial!.id);
     fd.set("name", name);
     fd.set("tempo", String(tempo));
