@@ -63,6 +63,23 @@ interface Props {
   existing?: Record<string, { slug: string; title: string }>;
 }
 
+// Підказка до заголовка колонки: з'являється одразу при наведенні (нативний
+// title спливає із затримкою і його легко не помітити).
+function HeadHint({ text, children }: { text: string; children: React.ReactNode }) {
+  return (
+    <span className="group relative inline-flex">
+      <span className="underline decoration-dotted underline-offset-4 cursor-help">{children}</span>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 w-64 -translate-x-1/2 rounded-xl px-3 py-2 text-left text-xs font-normal normal-case tracking-normal opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
+        style={{ background: "var(--surface-hi)", color: "var(--text)", border: "1px solid var(--border)", lineHeight: 1.45 }}
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
+
 function SortLink({
   col, label, sort, dir, tabParam, title,
 }: { col: string; label: React.ReactNode; sort: string; dir: "asc" | "desc"; tabParam: string; title?: string }) {
@@ -198,9 +215,9 @@ export function SongsAdminTable({ songs, tab, sort, dir, tabParam, submitters = 
           <AdminTh><SortLink col="title" label="Назва" sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
           <AdminTh><SortLink col="artist" label="Виконавець" sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
           {showSubmitter && <AdminTh title="Хто запропонував пісню">Запропонував</AdminTh>}
-          <AdminTh><SortLink col="views" label="Перегляди" sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
-          <AdminTh title="Популярність за Deezer rank"><SortLink col="source_popularity" label="Джерело" sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
-          <AdminTh className="w-12"><SortLink col="source_views" title="Перегляди на джерелі" label={<Eye size={13} />} sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
+          <AdminTh><HeadHint text="Перегляди на Diez: скільки разів відкривали сторінку пісні (усі варіанти разом, не частіше разу за сесію браузера)."><SortLink col="views" label="Перегляди" sort={sort} dir={dir} tabParam={tabParam} /></HeadHint></AdminTh>
+          <AdminTh><HeadHint text="Популярність треку в Deezer (rank): наскільки пісню слухають як музику. Умовний бал, не перегляди. Записано один раз під час імпорту; «—» — трек у Deezer не знайдено."><SortLink col="source_popularity" label="Джерело" sort={sort} dir={dir} tabParam={tabParam} /></HeadHint></AdminTh>
+          <AdminTh className="w-12"><HeadHint text="Перегляди цієї сторінки з акордами на сайті, звідки імпортовано пісню. Не Diez. Записано один раз під час імпорту; за цією цифрою сайт сортує «популярне»."><SortLink col="source_views" label={<Eye size={13} />} sort={sort} dir={dir} tabParam={tabParam} /></HeadHint></AdminTh>
           <AdminTh><SortLink col="created_at" label="Додано" sort={sort} dir={dir} tabParam={tabParam} /></AdminTh>
           <AdminTh className="text-right">Дії</AdminTh>
         </>}
@@ -252,7 +269,7 @@ export function SongsAdminTable({ songs, tab, sort, dir, tabParam, submitters = 
                 </td>
               );
             })()}
-            <td className="px-4 py-3 font-mono text-xs opacity-70">{song.views}</td>
+            <td className="px-4 py-3 font-mono text-xs opacity-70">{song.views.toLocaleString("uk-UA")}</td>
             <td className="px-4 py-3 font-mono text-xs opacity-70" title={song.source_popularity?.toLocaleString() ?? ""}>{formatPopularity(song.source_popularity)}</td>
             <td className="px-4 py-3 font-mono text-xs opacity-70" title={song.source_views?.toLocaleString() ?? ""}>{formatPopularity(song.source_views)}</td>
             <td className="px-4 py-3 text-xs opacity-70 whitespace-nowrap" title={new Date(song.created_at).toLocaleString("uk-UA")}>{formatRelativeUa(song.created_at)}</td>
