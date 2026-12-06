@@ -21,6 +21,8 @@ interface AdminSong {
   title: string;
   artist: string;
   views: number;
+  source_popularity: number | null;
+  source_views: number | null;
   status: string;
   created_at: string;
   submitted_by: string | null;
@@ -37,6 +39,8 @@ const SORT_COLUMNS: Record<string, string> = {
   title: "title",
   artist: "artist",
   views: "views",
+  source_popularity: "source_popularity",
+  source_views: "source_views",
   created_at: "created_at",
 };
 
@@ -74,7 +78,7 @@ export default async function AdminSongsPage({
 
   // Перегляди на diez лічаться у song_variants.views (RPC increment_variant_views);
   // songs.views застаріле й не оновлюється. Тож перегляди пісні = сума її варіантів.
-  const SELECT = "id, slug, title, artist, status, created_at, submitted_by";
+  const SELECT = "id, slug, title, artist, source_popularity, source_views, status, created_at, submitted_by";
   const baseQuery = () => {
     let qb = admin.from("songs").select(SELECT, { count: "exact" }).eq("status", tab);
     if (q) {
