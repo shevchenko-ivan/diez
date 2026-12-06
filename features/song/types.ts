@@ -99,6 +99,9 @@ export interface Song {
   views: number;
   sections: SongSection[];
   youtubeId?: string;
+  /** Separate YouTube lesson ("розбір": someone showing how to play it),
+   *  shown under the lyrics. Not the clip/audio used by the player. */
+  lessonYoutubeId?: string;
   coverImage?: string;
   coverColor?: string;
   /** Row creation timestamp (Postgres `timestamptz` → ISO string). Used by

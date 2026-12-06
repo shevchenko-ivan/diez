@@ -23,6 +23,10 @@ function getClient() {
 const SONG_COLUMNS =
   "id, slug, title, artist, album, genre, key, capo, time_signature, difficulty, chords, views, sections, cover_image, cover_color, youtube_id, primary_variant_id, created_at";
 
+// Detail-only extra columns. `lesson_youtube_id` is added by migration 036;
+// getSongBySlug drops it on a column-missing error, like the variant extras.
+const SONG_DETAIL_COLUMNS = `${SONG_COLUMNS}, lesson_youtube_id`;
+
 // Slim column set for list views — excludes heavy JSONB (sections) so the
 // cached payload stays under Next.js's 2MB unstable_cache limit.
 const SONG_LIST_COLUMNS =
@@ -129,6 +133,7 @@ function mapRow(row: Record<string, unknown>): Song {
     coverImage: (row.cover_image as string | null) ?? undefined,
     coverColor: (row.cover_color as string | null) ?? undefined,
     youtubeId: (row.youtube_id as string | null) ?? undefined,
+    lessonYoutubeId: (row.lesson_youtube_id as string | null) ?? undefined,
     // `created_at` is exposed on Song so the song-detail page can stamp it
     // into the VideoObject `uploadDate` field — Google's structured-data
     // checker rejects date-only or missing-timezone values.
@@ -701,7 +706,7 @@ export async function getSongBySlug(slug: string): Promise<Song | undefined> {
   {
     const res = await client
       .from("songs")
-      .select(`${SONG_COLUMNS}, song_variants!song_variants_song_id_fkey(${VARIANT_COLUMNS})`)
+      .select(`${SONG_DETAIL_COLUMNS}, song_variants!song_variants_song_id_fkey(${VARIANT_COLUMNS})`)
       .eq("slug", slug)
       .eq("status", "published")
       .single();

@@ -487,6 +487,10 @@ export async function updateSong(formData: FormData) {
   const status = (formData.get("status") as string) || null;
   const cover_image = sanitizeUrl((formData.get("cover_image") as string)?.trim());
   const youtube_id = extractYoutubeId(formData.get("youtube_id") as string);
+  // Lesson video (migration 036). Only sent when the form shows the field.
+  const lessonPatch = formData.has("lesson_youtube_id")
+    ? { lesson_youtube_id: extractYoutubeId(formData.get("lesson_youtube_id") as string) }
+    : {};
   const lyricsRaw = (formData.get("lyrics_with_chords") as string)?.trim();
 
   if (!title || !artist) throw new Error("Назва та виконавець обов'язкові");
@@ -501,7 +505,7 @@ export async function updateSong(formData: FormData) {
     .from("songs")
     .update({
       title, artist, album, genre, ...(key ? { key } : {}), ...capoPatch, ...timeSignaturePatch,
-      difficulty, status, cover_image, youtube_id,
+      difficulty, status, cover_image, youtube_id, ...lessonPatch,
       ...(parsed ? {
         sections: { raw: lyricsRaw, sections: parsed.sections },
         chords: parsed.chords,
@@ -563,6 +567,10 @@ export async function updateSongFull(formData: FormData) {
   const timeSignaturePatch = timeSignaturePatchFrom(formData);
   const cover_image = sanitizeUrl((formData.get("cover_image") as string)?.trim());
   const youtube_id = extractYoutubeId(formData.get("youtube_id") as string);
+  // Lesson video (migration 036). Only sent when the form shows the field.
+  const lessonPatch = formData.has("lesson_youtube_id")
+    ? { lesson_youtube_id: extractYoutubeId(formData.get("lesson_youtube_id") as string) }
+    : {};
 
   if (!title || !artist) throw new Error("Назва та виконавець обов'язкові");
 
@@ -631,7 +639,7 @@ export async function updateSongFull(formData: FormData) {
     .from("songs")
     .update({
       title, artist, album, genre, difficulty, status, ...timeSignaturePatch,
-      cover_image, youtube_id,
+      cover_image, youtube_id, ...lessonPatch,
       ...(isPrimary
         ? {
             ...(key ? { key } : {}),
