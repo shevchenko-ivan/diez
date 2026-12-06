@@ -35,7 +35,7 @@ import Link from "next/link";
 import { getSongBySlug, getSongSlugRedirect, getSongsByArtist, getSongsSharingChords, getSongsBySlugs } from "@/features/song/services/songs";
 import { applyVariant } from "@/features/song/lib/variants";
 import { chordPageFor, type ChordPage } from "@/features/song/data/chord-pages";
-import { CAROLS, carolGenitive, getCarol } from "@/features/song/data/carols";
+import { CAROLS, carolGenitive, carolGroup, carolsByFeast, getCarol } from "@/features/song/data/carols";
 import type { Song, SongSection } from "@/features/song/types";
 import {
   SongPageProvider,
@@ -501,7 +501,7 @@ function openingLine(sections: SongSection[]): string {
 // Carol pages had no link to the collection or to each other; this gives
 // Google (and readers who came for one carol) the rest of the set.
 function MoreCarols({ excludeSlug }: { excludeSlug: string }) {
-  const others = CAROLS.filter((c) => c.slug !== excludeSlug);
+  const others = carolsByFeast(excludeSlug);
   return (
     <p className="mt-2 text-sm" style={{ color: "var(--text-muted)", lineHeight: 1.6 }}>
       Ще колядки й щедрівки:{" "}
@@ -594,16 +594,23 @@ async function RelatedSongs({
 }
 
 /**
- * «Ще колядки й щедрівки» — 4 other carols as cards, the ones sharing the
- * most chords with this one first, then by popularity.
+ * «Ще колядки й щедрівки» — 4 other carols as cards: songs of the same feast
+ * first (Миколай, щедрівки, колядки), then the ones sharing the most chords
+ * with this one, then by popularity.
  */
 async function CarolCards({ chords, excludeSlug }: { chords: string[]; excludeSlug: string }) {
   const songs = await getSongsBySlugs(CAROLS.map((c) => c.slug).filter((s) => s !== excludeSlug));
   if (songs.length === 0) return null;
+  const self = getCarol(excludeSlug);
+  const group = self ? carolGroup(self) : null;
+  const sameFeast = (s: Song) => {
+    const c = getCarol(s.slug);
+    return c && carolGroup(c) === group ? 1 : 0;
+  };
   const seed = new Set(chords);
   const overlap = (s: Song) => (s.chords ?? []).filter((c) => seed.has(c)).length;
   const picks = [...songs]
-    .sort((a, b) => overlap(b) - overlap(a) || (b.views ?? 0) - (a.views ?? 0))
+    .sort((a, b) => sameFeast(b) - sameFeast(a) || overlap(b) - overlap(a) || (b.views ?? 0) - (a.views ?? 0))
     .slice(0, 4);
   return (
     <div className="mt-8">
