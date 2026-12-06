@@ -146,6 +146,37 @@ function mapRow(row: Record<string, unknown>): Song {
   };
 }
 
+// «Перевірено експертом» for list views: variant id → verified_at of every
+// checked variant (a handful of rows). List queries can't embed it — the
+// songs_search view has no FK to song_variants — so it is merged in by
+// primary_variant_id. Runs inside the cached list fetchers, so an admin save
+// (revalidateTag "songs" / artist tag) refreshes it with the lists.
+async function fetchVerifiedVariants(): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await getClient()
+      .from("song_variants")
+      .select("id, verified_at")
+      .not("verified_at", "is", null)
+      .range(from, from + pageSize - 1);
+    if (error || !data) return out;
+    for (const r of data as { id: string; verified_at: string }[]) out.set(r.id, r.verified_at);
+    if (data.length < pageSize) return out;
+  }
+}
+
+/** Marks list songs whose primary variant (the one a card opens) is checked. */
+async function withVerified(songs: Song[]): Promise<Song[]> {
+  if (songs.length === 0) return songs;
+  const verified = await fetchVerifiedVariants();
+  if (verified.size === 0) return songs;
+  return songs.map((s) => {
+    const at = s.primaryVariantId ? verified.get(s.primaryVariantId) : undefined;
+    return at ? { ...s, verifiedAt: at } : s;
+  });
+}
+
 type SortBy = "views" | "created_at_desc" | "created_at_asc" | "source_popularity" | "source_views" | "title_asc";
 
 export interface SongsPageArgs {
@@ -482,14 +513,14 @@ async function fetchSongsPage(args: SongsPageArgs = {}): Promise<{ songs: Song[]
     const rows = (data as unknown as Record<string, unknown>[])
       .slice()
       .sort((a, b) => (pos.get(a.slug as string) ?? 0) - (pos.get(b.slug as string) ?? 0));
-    return { songs: rows.map(mapRow), total: ordered.length };
+    return { songs: await withVerified(rows.map(mapRow)), total: ordered.length };
   }
 
   const { data, count, error } = await applyFilters(
     getClient().from("songs_search").select(SONG_LIST_COLUMNS, { count: "exact" }) as SongsQuery,
   ).range(offset, offset + limit - 1);
   if (error || !data) return { songs: [], total: 0 };
-  return { songs: (data as unknown as Record<string, unknown>[]).map(mapRow), total: count ?? data.length };
+  return { songs: await withVerified((data as unknown as Record<string, unknown>[]).map(mapRow)), total: count ?? data.length };
 }
 
 // PostgREST puts `slug IN (...)` in the URL; a few hundred slugs is safe.
@@ -526,7 +557,7 @@ export const getFreshSongs = unstable_cache(
       .order("created_at", { ascending: false })
       .limit(limit);
     if (error || !data) return [];
-    return data.map(mapRow);
+    return withVerified(data.map(mapRow));
   },
   ["fresh-songs"],
   { revalidate: 86400, tags: ["songs"] },
@@ -555,7 +586,7 @@ const fetchSongsByArtist = async (
     if (options?.limit) q = q.limit(options.limit);
     const { data, error } = await q;
     if (error || !data) return [];
-    return data.map(mapRow);
+    return withVerified(data.map(mapRow));
   };
 
 // Per-artist tag (see lib/cache-tags.ts): a change to one artist's songs
@@ -589,7 +620,7 @@ export const getSongsWithChord = unstable_cache(
       .order("views", { ascending: false })
       .limit(limit);
     if (error || !data) return [];
-    return data.map(mapRow);
+    return withVerified(data.map(mapRow));
   },
   ["songs-with-chord"],
   // /chords/* lists (~60 pages): fine to refresh on every catalogue change.
@@ -627,7 +658,7 @@ export const getSongsSharingChords = unstable_cache(
       .limit((options.limit ?? 4) * 8);
     if (error || !data) return [];
     // Rank by overlap count desc, then by views (preserved from query).
-    return data
+    return withVerified(data
       .map((row) => {
         const song = mapRow(row);
         const overlap = (song.chords ?? []).reduce(
@@ -639,7 +670,7 @@ export const getSongsSharingChords = unstable_cache(
       .filter((x) => x.overlap >= 3) // require at least 3 shared chords
       .sort((a, b) => b.overlap - a.overlap)
       .slice(0, options.limit ?? 4)
-      .map((x) => x.song);
+      .map((x) => x.song));
   },
   ["songs-sharing-chords"],
   // Not on "songs": every save would re-render all song pages. A new song
@@ -664,7 +695,7 @@ export const getSongsBySlugs = unstable_cache(
       .in("slug", slugs);
     if (error || !data) return [];
     const bySlug = new Map(data.map((row) => [row.slug as string, mapRow(row)]));
-    return slugs.map((s) => bySlug.get(s)).filter((s): s is Song => !!s);
+    return withVerified(slugs.map((s) => bySlug.get(s)).filter((s): s is Song => !!s));
   },
   ["songs-by-slugs"],
   { revalidate: 2592000, tags: [SONG_LINKS_TAG] },

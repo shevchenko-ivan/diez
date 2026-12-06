@@ -3,6 +3,7 @@
 import { HapticLink } from "@/shared/components/HapticLink";
 import { SongCover } from "@/shared/components/SongCover";
 import { useLiteMode } from "@/shared/components/LiteModeProvider";
+import { VerifiedMark } from "./VerifiedMark";
 
 export interface TopSongCardProps {
   slug: string;
@@ -15,6 +16,8 @@ export interface TopSongCardProps {
   eagerCover?: boolean;
   /** The single LCP candidate — see SongCover.lcpPriority. */
   lcpPriority?: boolean;
+  /** Primary variant's «Перевірено експертом» date — shows the icon. */
+  verifiedAt?: string;
 }
 
 /**
@@ -33,6 +36,7 @@ export function TopSongCard({
   coverColor,
   eagerCover,
   lcpPriority,
+  verifiedAt,
 }: TopSongCardProps) {
   const lite = useLiteMode();
   const fallbackColor = coverColor || "#C8D5E8";
@@ -89,10 +93,11 @@ export function TopSongCard({
       </div>
       <div className="top-song-card-caption text-center mt-2 px-1">
         <p
-          className="font-medium text-sm truncate"
+          className="flex items-center justify-center gap-1 font-medium text-sm"
           style={{ color: "var(--text)", letterSpacing: "-0.01em" }}
         >
-          {title}
+          <span className="truncate">{title}</span>
+          {verifiedAt && <VerifiedMark size={13} />}
         </p>
         <p
           className="text-xs truncate"
