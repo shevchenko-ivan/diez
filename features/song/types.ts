@@ -80,6 +80,10 @@ export interface SongVariant {
   /** When an admin-expert marked these chords as checked («Перевірено
    *  музикантом»). Unset = not checked. */
   verifiedAt?: string;
+  /** This variant's own strumming; replaces the song-level patterns on it. */
+  strumPatterns?: StrumPattern[];
+  /** This variant's own lesson video («ID» or «ID?t=12»); replaces the song's. */
+  lessonYoutubeId?: string;
 }
 
 export interface Song {

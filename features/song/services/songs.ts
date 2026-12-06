@@ -1,5 +1,5 @@
 import { unstable_cache } from "next/cache";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Song, type SongSection, type SongVariant, type Difficulty, type StrumPattern, type Stroke, type NoteLength } from "../types";
 import { hasEnvVars } from "@/lib/utils";
 import { parseLyricsWithChords } from "../lib/parseLyrics";
@@ -40,6 +40,8 @@ const VARIANT_COLUMNS_BASE =
 // `verified_at` is added by migration 035 (same fallback as above).
 const VARIANT_COLUMNS =
   `${VARIANT_COLUMNS_BASE}, chord_voicings, custom_voicings, verified_at`;
+// `lesson_youtube_id` on variants is added by migration 037.
+const VARIANT_COLUMNS_037 = `${VARIANT_COLUMNS}, lesson_youtube_id`;
 
 // Re-parse sections from the stored `raw` text so old rows (saved in the
 // previous word-aligned format) render with the new column-preserving parser.
@@ -96,6 +98,7 @@ function mapVariantRow(row: Record<string, unknown>, primaryId: string | null): 
     chordVoicings,
     customVoicings,
     verifiedAt: (row.verified_at as string | null) ?? undefined,
+    lessonYoutubeId: (row.lesson_youtube_id as string | null) ?? undefined,
   };
 }
 
@@ -747,25 +750,23 @@ export async function getSongBySlug(slug: string): Promise<Song | undefined> {
   // exactly one nullable column, which we re-narrow downstream via `mapRow`.
   let data: unknown = null;
   let error: { code?: string; message?: string } | null = null;
-  {
+  // Newest schema first; each step drops the columns of one later migration
+  // (037 → 036/035 → base) so the page keeps working mid-rollout.
+  const selects = [
+    `${SONG_DETAIL_COLUMNS}, song_variants!song_variants_song_id_fkey(${VARIANT_COLUMNS_037})`,
+    `${SONG_DETAIL_COLUMNS}, song_variants!song_variants_song_id_fkey(${VARIANT_COLUMNS})`,
+    `${SONG_COLUMNS}, song_variants!song_variants_song_id_fkey(${VARIANT_COLUMNS_BASE})`,
+  ];
+  for (const select of selects) {
     const res = await client
       .from("songs")
-      .select(`${SONG_DETAIL_COLUMNS}, song_variants!song_variants_song_id_fkey(${VARIANT_COLUMNS})`)
+      .select(select)
       .eq("slug", slug)
       .eq("status", "published")
       .single();
     data = res.data;
     error = res.error;
-  }
-  if (error && error.code === "42703") {
-    const retry = await client
-      .from("songs")
-      .select(`${SONG_COLUMNS}, song_variants!song_variants_song_id_fkey(${VARIANT_COLUMNS_BASE})`)
-      .eq("slug", slug)
-      .eq("status", "published")
-      .single();
-    data = retry.data;
-    error = retry.error;
+    if (!error || error.code !== "42703") break;
   }
   // PGRST116 = "no rows" — the only error that means "this song does not
   // exist". Anything else (timeout, 5xx, RLS hiccup) is thrown: the caller is
@@ -798,14 +799,8 @@ export async function getSongBySlug(slug: string): Promise<Song | undefined> {
   }
 
   if (songId) {
-    const { data: patternRows } = await client
-      .from("song_strumming_patterns")
-      .select("id, position, name, tempo, note_length, strokes")
-      .eq("song_id", songId)
-      .order("position", { ascending: true });
-    if (patternRows && patternRows.length > 0) {
-      song.strumPatterns = patternRows.map(mapPatternRow);
-    }
+    const patternRows = await fetchPatternRows(client, songId);
+    attachPatterns(song, patternRows);
   }
   return song;
 }
@@ -827,14 +822,42 @@ export async function getSongForReview(id: string): Promise<
   const song = mapRow(row);
   song.id = id;
 
-  const { data: patternRows } = await admin
-    .from("song_strumming_patterns")
-    .select("id, position, name, tempo, note_length, strokes")
-    .eq("song_id", id)
-    .order("position", { ascending: true });
-  if (patternRows && patternRows.length > 0) song.strumPatterns = patternRows.map(mapPatternRow);
+  attachPatterns(song, await fetchPatternRows(admin, id));
 
   return { song, status: row.status as string, submittedBy: (row.submitted_by as string | null) ?? null };
+}
+
+// A song's strumming patterns, with `variant_id` (migration 037) when the
+// column exists. Rows without it are song-level.
+async function fetchPatternRows(
+  client: SupabaseClient,
+  songId: string,
+): Promise<Record<string, unknown>[]> {
+  const cols = "id, position, name, tempo, note_length, strokes";
+  const first = await client
+    .from("song_strumming_patterns")
+    .select(`${cols}, variant_id`)
+    .eq("song_id", songId)
+    .order("position", { ascending: true });
+  if (!first.error) return (first.data ?? []) as Record<string, unknown>[];
+  if (first.error.code !== "42703") return [];
+  const retry = await client
+    .from("song_strumming_patterns")
+    .select(cols)
+    .eq("song_id", songId)
+    .order("position", { ascending: true });
+  return (retry.data ?? []) as Record<string, unknown>[];
+}
+
+// Song-level patterns go on the song; a variant's own go on that variant
+// (applyVariant prefers them when present).
+function attachPatterns(song: Song, rows: Record<string, unknown>[]) {
+  const songLevel = rows.filter((r) => !r.variant_id);
+  if (songLevel.length > 0) song.strumPatterns = songLevel.map(mapPatternRow);
+  for (const v of song.variants ?? []) {
+    const own = rows.filter((r) => r.variant_id === v.id);
+    if (own.length > 0) v.strumPatterns = own.map(mapPatternRow);
+  }
 }
 
 export function mapPatternRow(row: Record<string, unknown>): StrumPattern {

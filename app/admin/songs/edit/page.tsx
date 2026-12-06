@@ -171,23 +171,20 @@ export default async function EditSongPage({
   // column doesn't exist yet so this page keeps loading during rollout.
   // The two selects differ by exactly one optional column, so we widen the
   // result type and re-narrow at use-sites.
+  // Newest schema first (037 adds lesson_youtube_id on variants).
   let variants: unknown[] | null = null;
-  {
+  for (const cols of [
+    "id, label, created_at, views, key, capo, sections, chord_voicings, custom_voicings, verified_at, lesson_youtube_id",
+    "id, label, created_at, views, key, capo, sections, chord_voicings, custom_voicings, verified_at",
+    "id, label, created_at, views, key, capo, sections",
+  ]) {
     const res = await admin
       .from("song_variants")
-      .select("id, label, created_at, views, key, capo, sections, chord_voicings, custom_voicings, verified_at")
+      .select(cols)
       .eq("song_id", song.id)
       .order("created_at", { ascending: true });
-    if (res.error && res.error.code === "42703") {
-      const retry = await admin
-        .from("song_variants")
-        .select("id, label, created_at, views, key, capo, sections")
-        .eq("song_id", song.id)
-        .order("created_at", { ascending: true });
-      variants = retry.data;
-    } else {
-      variants = res.data;
-    }
+    variants = res.data;
+    if (!res.error || res.error.code !== "42703") break;
   }
 
   const primaryVariantId = (song.primary_variant_id as string | null) ?? null;
@@ -202,6 +199,7 @@ export default async function EditSongPage({
     chord_voicings?: Record<string, number> | null;
     custom_voicings?: Record<string, ChordDef> | null;
     verified_at?: string | null;
+    lesson_youtube_id?: string | null;
   }>;
 
   const requested =
@@ -225,15 +223,42 @@ export default async function EditSongPage({
     ? STATUSES
     : [{ value: currentStatus, label: statusLabel(currentStatus) }, ...STATUSES];
 
-  // Rich strumming patterns (per-song, not per-variant — see migration 019).
-  const { data: patternRows } = await admin
-    .from("song_strumming_patterns")
-    .select("id, position, name, tempo, note_length, strokes")
-    .eq("song_id", song.id)
-    .order("position", { ascending: true });
-  const strumPatterns: StrumPattern[] = (patternRows ?? []).map((r) =>
-    mapPatternRow(r as Record<string, unknown>),
-  );
+  // Strumming patterns. Song-level rows have no variant_id; a variant's own
+  // rows (migration 037) replace them on that variant.
+  let patternRows: Record<string, unknown>[] = [];
+  let hasVariantPatterns = true;
+  {
+    const cols = "id, position, name, tempo, note_length, strokes";
+    const res = await admin
+      .from("song_strumming_patterns")
+      .select(`${cols}, variant_id`)
+      .eq("song_id", song.id)
+      .order("position", { ascending: true });
+    if (res.error?.code === "42703") {
+      hasVariantPatterns = false;
+      const retry = await admin
+        .from("song_strumming_patterns")
+        .select(cols)
+        .eq("song_id", song.id)
+        .order("position", { ascending: true });
+      patternRows = (retry.data ?? []) as Record<string, unknown>[];
+    } else {
+      patternRows = (res.data ?? []) as Record<string, unknown>[];
+    }
+  }
+  const songPatterns: StrumPattern[] = patternRows.filter((r) => !r.variant_id).map(mapPatternRow);
+  const ownPatterns: StrumPattern[] = activeVariant
+    ? patternRows.filter((r) => r.variant_id === activeVariant.id).map(mapPatternRow)
+    : [];
+  // Which list the editor works on: a non-primary variant always edits its
+  // own (empty = inherits the song's). The primary edits the song-level list,
+  // unless it already has its own (e.g. it was promoted from a variant).
+  const editOwnPatterns =
+    hasVariantPatterns && !!activeVariant && (!isActivePrimary || ownPatterns.length > 0);
+  // Same rule for the lesson video.
+  const hasVariantLesson = !!activeVariant && "lesson_youtube_id" in activeVariant;
+  const editOwnLesson =
+    hasVariantLesson && (!isActivePrimary || !!activeVariant?.lesson_youtube_id);
 
   return (
     <PageShell maxWidth="2xl" footer={false}>
@@ -352,7 +377,7 @@ export default async function EditSongPage({
                 />
               </FormField>
 
-              {hasLessonColumn && (
+              {hasLessonColumn && (!editOwnLesson || isActivePrimary) && (
                 <FormField label="Відео-розбір на YouTube (як грати, під текстом)">
                   <input
                     name="lesson_youtube_id"
@@ -455,9 +480,55 @@ export default async function EditSongPage({
             </div>
           )}
 
-          {/* ── Бій (multi-pattern editor — per song, not per variant) ── */}
+          {/* ── Відео-розбір цього варіанту (перекриває пісенне) ──────── */}
+          {editOwnLesson && (
+            <div className="te-surface p-5 md:p-6" style={{ borderRadius: "2rem" }}>
+              <FormField label="Відео-розбір цього варіанту">
+                <input
+                  key={activeVariant.id}
+                  name="variant_lesson_youtube_id"
+                  defaultValue={activeVariant.lesson_youtube_id ? `https://youtu.be/${activeVariant.lesson_youtube_id}` : ""}
+                  placeholder="https://youtu.be/...?t=12"
+                  className="field-input"
+                  style={{ color: "var(--text)" }}
+                />
+              </FormField>
+              <p className="text-xs mt-2" style={{ color: "var(--text-muted)" }}>
+                {song.lesson_youtube_id
+                  ? "Порожньо — показується відео-розбір основного варіанту."
+                  : "Порожньо — відео-розбору не буде."}
+              </p>
+            </div>
+          )}
+
+          {/* ── Бій: song-level, or the active variant's own ─────────────── */}
           <div className="te-surface p-5 md:p-6" style={{ borderRadius: "2rem" }}>
-            <StrumPatternsEditor songId={song.id} initial={strumPatterns} />
+            {editOwnPatterns ? (
+              <StrumPatternsEditor
+                key={activeVariant.id}
+                songId={song.id}
+                variantId={activeVariant.id}
+                initial={ownPatterns}
+                hint={
+                  ownPatterns.length > 0
+                    ? "Бої цього варіанту. Видаліть усі, щоб знову показувати бої основного варіанту."
+                    : songPatterns.length > 0
+                      ? `Зараз показуються бої основного варіанту (${songPatterns.length}). Додайте свій — і цей варіант матиме лише власні бої.`
+                      : "Додайте бій для цього варіанту."
+                }
+              />
+            ) : (
+              <StrumPatternsEditor
+                key="song"
+                songId={song.id}
+                initial={songPatterns}
+                hint={
+                  hasVariantPatterns && allVariants.length > 1
+                    ? "Бої основного варіанту. Інші варіанти показують їх, якщо не мають власних."
+                    : undefined
+                }
+              />
+            )}
           </div>
 
           {/* ── Текст з акордами + один сабміт ───────────────────────── */}

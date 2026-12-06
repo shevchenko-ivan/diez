@@ -606,6 +606,11 @@ export async function updateSongFull(formData: FormData) {
   // «Перевірено експертом» checkbox. Absent from the form (old cached page)
   // = leave the mark as it is.
   const verifiedField = formData.get("verified_present") === "1";
+  // The variant's own lesson video (migration 037). Sent only when the form
+  // shows that field; empty clears it (the song's video shows again).
+  const variantLessonPatch = formData.has("variant_lesson_youtube_id")
+    ? { lesson_youtube_id: extractYoutubeLesson(formData.get("variant_lesson_youtube_id") as string) }
+    : {};
   const verified = formData.get("verified") === "on";
 
   const admin = createAdminClient();
@@ -643,6 +648,7 @@ export async function updateSongFull(formData: FormData) {
       ...(voicings ? { chord_voicings: voicings } : {}),
       ...(customVoicings ? { custom_voicings: customVoicings } : {}),
       ...verifiedPatch,
+      ...variantLessonPatch,
     })
     .eq("id", variantId);
   if (variantErr) throw new Error(`Помилка варіанта: ${variantErr.message}`);
@@ -751,6 +757,14 @@ export async function mergeSubmissionAsVariant(formData: FormData) {
     .select("id")
     .single();
   if (error || !variant) throw new Error(`Помилка: ${error?.message}`);
+
+  // The submitter's strumming becomes the new variant's own (migration 037;
+  // before it, the update fails and the patterns go with the pending copy).
+  const { error: patErr } = await admin
+    .from("song_strumming_patterns")
+    .update({ song_id: target.id, variant_id: variant.id })
+    .eq("song_id", pending.id);
+  if (patErr) console.error("[mergeSubmissionAsVariant] patterns not moved:", patErr.message);
 
   // The content now lives on the published song; the pending copy goes.
   const { error: delErr } = await admin.from("songs").delete().eq("id", pending.id);
