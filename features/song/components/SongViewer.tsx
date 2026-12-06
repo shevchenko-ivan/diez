@@ -1277,9 +1277,9 @@ export function SongViewer({
             })()}
           </div>
 
-          {/* Inline video under the lyrics (facade until tapped). */}
-          {song.youtubeId && (
-            <SongVideo youtubeId={song.youtubeId} title={song.title} artist={song.artist} />
+          {/* Video lesson under the lyrics (facade until tapped). */}
+          {song.lessonYoutubeId && (
+            <SongVideo youtubeId={song.lessonYoutubeId} title={song.title} artist={song.artist} />
           )}
         </div>
 

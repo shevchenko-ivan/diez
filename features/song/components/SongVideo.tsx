@@ -10,21 +10,21 @@ interface SongVideoProps {
 }
 
 /**
- * Inline YouTube video under the lyrics. Facade pattern: until the user taps,
+ * YouTube video lesson ("розбір") under the lyrics. Facade pattern: until the user taps,
  * only a lazy thumbnail is rendered — no iframe, no third-party requests.
  * After the tap we mount a youtube-nocookie iframe with autoplay.
  */
 export function SongVideo({ youtubeId, title, artist }: SongVideoProps) {
   const [active, setActive] = useState(false);
-  const label = `${artist} — ${title}`;
+  const label = `Як грати: ${artist} — ${title}`;
 
   return (
-    <section className="mt-6" aria-label="Відео">
+    <section className="mt-6" aria-label="Відео-розбір">
       <h2
         className="text-[10px] font-bold tracking-widest uppercase mb-2"
         style={{ color: "var(--text-muted)", opacity: 0.6 }}
       >
-        Відео
+        Відео-розбір
       </h2>
       <div
         className="relative w-full overflow-hidden rounded-2xl te-surface"
@@ -43,7 +43,7 @@ export function SongVideo({ youtubeId, title, artist }: SongVideoProps) {
           <button
             type="button"
             onClick={() => setActive(true)}
-            aria-label={`Дивитися відео: ${label}`}
+            aria-label={`Дивитися розбір: ${label}`}
             className="group absolute inset-0 w-full h-full cursor-pointer"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
