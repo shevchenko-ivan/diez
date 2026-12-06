@@ -107,7 +107,7 @@ export function SongCard({ ...props }: SongCardProps) {
       <div className="top-song-card-caption text-center mt-2 px-1">
         <p className="flex items-center justify-center gap-1 font-medium text-sm" style={{ color: "var(--text)", letterSpacing: "-0.01em" }}>
           <span className="truncate">{props.title}</span>
-          {(props.verifiedAt || props.otherVariantVerified) && <VerifiedMark size={13} partial={!props.verifiedAt} />}
+          {(props.verifiedAt || props.otherVariantVerified) && <VerifiedMark size={13} tipAlign="center" partial={!props.verifiedAt} />}
         </p>
         <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
           {props.artist}

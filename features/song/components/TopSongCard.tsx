@@ -100,7 +100,7 @@ export function TopSongCard({
           style={{ color: "var(--text)", letterSpacing: "-0.01em" }}
         >
           <span className="truncate">{title}</span>
-          {(verifiedAt || otherVariantVerified) && <VerifiedMark size={13} partial={!verifiedAt} />}
+          {(verifiedAt || otherVariantVerified) && <VerifiedMark size={13} tipAlign="center" partial={!verifiedAt} />}
         </p>
         <p
           className="text-xs truncate"

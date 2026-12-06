@@ -28,22 +28,35 @@ export function VerifiedIcon({ size = 14, partial = false }: { size?: number; pa
 }
 
 export const VERIFIED_LABEL = "Перевірено експертом";
-export const VERIFIED_OTHER_LABEL = "Перевірено експертом інший варіант пісні";
+export const VERIFIED_OTHER_LABEL = "Експерт перевірив інший варіант";
 
 /** «Перевірено експертом» in song lists and cards: the same orange icon as
- *  on the song page (VerifiedBadge), without its popup — a list row is a
- *  link, so a tap opens the song. Native title gives the hint on hover. */
-export function VerifiedMark({ size = 14, partial = false }: { size?: number; partial?: boolean }) {
+ *  on the song page (VerifiedBadge). Hover shows a small tooltip (CSS only,
+ *  .verified-mark in globals.css); no popup on tap — a list row is a link,
+ *  so a tap opens the song. The tooltip hangs below-left of the icon so it
+ *  stays inside the row: rows use content-visibility, which clips overflow. */
+export function VerifiedMark({
+  size = 14,
+  partial = false,
+  tipAlign = "right",
+}: {
+  size?: number;
+  partial?: boolean;
+  /** Which tooltip edge lines up with the icon: "right" (rows) or "center" (cards). */
+  tipAlign?: "right" | "center";
+}) {
   const label = partial ? VERIFIED_OTHER_LABEL : VERIFIED_LABEL;
   return (
     <span
       role="img"
       aria-label={label}
-      title={label}
-      className="inline-flex flex-shrink-0"
+      className="verified-mark relative inline-flex flex-shrink-0"
       style={{ color: "var(--orange)" }}
     >
       <VerifiedIcon size={size} partial={partial} />
+      <span aria-hidden="true" className="verified-mark-tip" data-align={tipAlign}>
+        {label}
+      </span>
     </span>
   );
 }
