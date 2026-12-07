@@ -2201,3 +2201,17 @@ html[data-theme="dark"] {
 @media (hover: hover) {
   .verified-badge:hover .verified-badge-pop { display: block; }
 }
+
+/* Line sync with the official recording (SongSync). */
+.sync-line {
+  cursor: pointer;
+  border-radius: 8px;
+  margin-left: -6px;
+  padding-left: 6px;
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+.sync-line:hover { background: color-mix(in srgb, var(--orange) 6%, transparent); }
+.sync-line.sync-active {
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--orange);
+}

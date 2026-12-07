@@ -10,6 +10,8 @@ import { transposeChord, ChordPanel, ChordHover, useVoicings } from "./ChordDiag
 import { useScrollFade, buildFadeMask } from "@/shared/hooks/useScrollFade";
 import { SongPlayer } from "./SongPlayer";
 import { SongVideo } from "./SongVideo";
+import { SongSync } from "./SongSync";
+import { getLineSync, activeLineAt } from "../lib/lineSync";
 import { ControlBlock } from "@/shared/components/ControlBlock";
 import { useFocusMode } from "@/shared/hooks/useFocusMode";
 import { useShowTabs } from "@/shared/hooks/useShowTabs";
@@ -254,6 +256,41 @@ export function SongViewer({
   const [showTabs] = useShowTabs();
   const [tabsFsOpen, setTabsFsOpen] = useState(false);
   const sectionsRef = useRef<HTMLDivElement>(null);
+
+  // ── Line sync with the official recording (prototype) ──────────────────
+  const lineSync = getLineSync(song.activeVariantId ?? song.primaryVariantId);
+  const [syncLine, setSyncLine] = useState<string | null>(null);
+  const syncSeekRef = useRef<((t: number) => void) | null>(null);
+  const [tapMode, setTapMode] = useState(false);
+  useEffect(() => {
+    setTapMode(new URLSearchParams(window.location.search).get("sync") === "tap");
+  }, []);
+  // Manual scroll pauses follow-along for a few seconds.
+  const userScrollAtRef = useRef(0);
+  useEffect(() => {
+    if (!lineSync) return;
+    const mark = () => { userScrollAtRef.current = Date.now(); };
+    window.addEventListener("wheel", mark, { passive: true });
+    window.addEventListener("touchmove", mark, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", mark);
+      window.removeEventListener("touchmove", mark);
+    };
+  }, [lineSync]);
+  const handleSyncTime = (t: number, playing: boolean) => {
+    if (!lineSync) return;
+    setSyncLine(playing || t > 0 ? activeLineAt(lineSync, t) : null);
+  };
+  useEffect(() => {
+    if (!syncLine || !sectionsRef.current) return;
+    if (Date.now() - userScrollAtRef.current < 4000) return;
+    // Sections render twice before hydration measures (mobile/desktop) —
+    // pick the visible copy.
+    const el = Array.from(
+      sectionsRef.current.querySelectorAll<HTMLElement>(`[data-sync="${syncLine}"]`),
+    ).find((n) => n.offsetParent !== null);
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [syncLine]);
   const probeRef = useRef<HTMLSpanElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [chWidth, setChWidth] = useState(0);
@@ -949,6 +986,24 @@ export function SongViewer({
             </div>
           </div>
 
+          {/* Official recording that drives line highlighting (prototype). */}
+          {lineSync && (
+            <SongSync
+              videoId={lineSync.videoId}
+              title={song.title}
+              artist={song.artist}
+              onTime={handleSyncTime}
+              seekRef={syncSeekRef}
+              tapLines={
+                tapMode
+                  ? song.sections.flatMap((sec, si) =>
+                      sec.lines.map((l, li) => ({ key: `${si}.${li}`, text: l.lyrics || sec.label || "…" })),
+                    )
+                  : undefined
+              }
+            />
+          )}
+
           {/* Song sections — single unified block */}
           <div
             ref={sectionsRef}
@@ -1065,10 +1120,23 @@ export function SongViewer({
                     return section.lines.map((_, i) => {
                       const segments = perLine[i];
                       const prevWrapped = i > 0 && perLine[i - 1].length > 1;
+                      const syncKey = `${sIdx}.${i}`;
+                      const syncStart = lineSync?.lines[syncKey];
+                      const isSyncActive = syncLine === syncKey;
                       return (
                       <div
                         key={i}
-                        className="font-mono"
+                        data-sync={syncStart !== undefined ? syncKey : undefined}
+                        className={`font-mono${syncStart !== undefined ? " sync-line" : ""}${isSyncActive ? " sync-active" : ""}`}
+                        onClick={
+                          syncStart !== undefined
+                            ? (e) => {
+                                // Chord taps open the diagram — don't seek on those.
+                                if ((e.target as HTMLElement).closest("button")) return;
+                                syncSeekRef.current?.(syncStart);
+                              }
+                            : undefined
+                        }
                         style={{
                           fontSize: `${fontSize}px`,
                           color: "var(--text)",
