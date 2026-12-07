@@ -106,7 +106,7 @@ export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines, st
       aria-label="Грати під запис"
       data-sync-player={sticky ? "" : undefined}
       className={sticky ? "mb-4 md:mb-5" : undefined}
-      style={active && sticky ? { position: "sticky", top: 8, zIndex: 20 } : undefined}
+      style={active && sticky ? { position: "sticky", top: 0, zIndex: 20, paddingTop: 8, paddingBottom: 6, background: "var(--bg)" } : undefined}
     >
       {(!active || !sticky) && (
         <h2
