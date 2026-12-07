@@ -15,6 +15,9 @@ interface SongSyncProps {
   seekRef: MutableRefObject<((t: number) => void) | null>;
   /** Tap mode (?sync=tap): lines in play order, for setting timings. */
   tapLines?: { key: string; text: string }[];
+  /** Stick to the top of the lyrics column while playing (phones). The
+   *  desktop copy sits in the already-sticky right column instead. */
+  sticky?: boolean;
 }
 
 /**
@@ -23,7 +26,7 @@ interface SongSyncProps {
  * visible youtube-nocookie player via the IFrame API so we can read
  * currentTime. Sticks to the top of the lyrics column while it plays.
  */
-export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines }: SongSyncProps) {
+export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines, sticky = true }: SongSyncProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const [active, setActive] = useState(false);
@@ -93,11 +96,11 @@ export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines }: 
   return (
     <section
       aria-label="Грати під запис"
-      data-sync-player
-      className="mb-4 md:mb-5"
-      style={active ? { position: "sticky", top: 8, zIndex: 20 } : undefined}
+      data-sync-player={sticky ? "" : undefined}
+      className={sticky ? "mb-4 md:mb-5" : undefined}
+      style={active && sticky ? { position: "sticky", top: 8, zIndex: 20 } : undefined}
     >
-      {!active && (
+      {(!active || !sticky) && (
         <h2
           className="text-[10px] font-bold tracking-widest uppercase mb-2"
           style={{ color: "var(--text-muted)", opacity: 0.6 }}
@@ -106,7 +109,7 @@ export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines }: 
         </h2>
       )}
       <div
-        className="relative w-full overflow-hidden rounded-2xl te-surface md:max-w-[420px] shadow-lg"
+        className={`relative w-full overflow-hidden rounded-2xl te-surface ${sticky ? "md:max-w-[420px] shadow-lg" : ""}`}
         style={{ aspectRatio: "16 / 9" }}
       >
         {active ? (

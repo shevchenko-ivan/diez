@@ -281,6 +281,24 @@ export function SongViewer({
     if (!lineSync) return;
     setSyncLine(playing || t > 0 ? activeLineAt(lineSync, t) : null);
   };
+  const renderSync = (sticky: boolean) =>
+    lineSync ? (
+      <SongSync
+        videoId={lineSync.videoId}
+        title={song.title}
+        artist={song.artist}
+        onTime={handleSyncTime}
+        seekRef={syncSeekRef}
+        sticky={sticky}
+        tapLines={
+          tapMode
+            ? song.sections.flatMap((sec, si) =>
+                sec.lines.map((l, li) => ({ key: `${si}.${li}`, text: l.lyrics || sec.label || "…" })),
+              )
+            : undefined
+        }
+      />
+    ) : null;
   useEffect(() => {
     if (!syncLine || !sectionsRef.current) return;
     if (Date.now() - userScrollAtRef.current < 4000) return;
@@ -291,8 +309,10 @@ export function SongViewer({
     ).find((n) => n.offsetParent !== null);
     if (!el) return;
     // Land the line in the upper third of the space below the sticky player.
-    const playerBottom =
-      document.querySelector("[data-sync-player]")?.getBoundingClientRect().bottom ?? 0;
+    const player = Array.from(document.querySelectorAll<HTMLElement>("[data-sync-player]")).find(
+      (n) => n.offsetParent !== null,
+    );
+    const playerBottom = player?.getBoundingClientRect().bottom ?? 0;
     const free = window.innerHeight - Math.max(0, playerBottom);
     const target = Math.max(0, playerBottom) + free / 3;
     const top = el.getBoundingClientRect().top;
@@ -993,22 +1013,11 @@ export function SongViewer({
             </div>
           </div>
 
-          {/* Official recording that drives line highlighting (prototype). */}
+          {/* Official recording that drives line highlighting (prototype).
+              Phones / focus mode: sticky above the lyrics. Desktop: its own
+              block in the right column (see the aside below). */}
           {lineSync && (
-            <SongSync
-              videoId={lineSync.videoId}
-              title={song.title}
-              artist={song.artist}
-              onTime={handleSyncTime}
-              seekRef={syncSeekRef}
-              tapLines={
-                tapMode
-                  ? song.sections.flatMap((sec, si) =>
-                      sec.lines.map((l, li) => ({ key: `${si}.${li}`, text: l.lyrics || sec.label || "…" })),
-                    )
-                  : undefined
-              }
-            />
+            <div className={focusMode ? "" : "lg:hidden"}>{renderSync(true)}</div>
           )}
 
           {/* Song sections — single unified block */}
@@ -1361,6 +1370,9 @@ export function SongViewer({
         {/* ── RIGHT: Controls (sticky) ─────────────────────────────────────── */}
         <aside className={`${focusMode ? "hidden" : "hidden lg:block"} self-start sticky top-6`}>
           <div className="space-y-4">
+            {/* Synced official recording — first block of the column. */}
+            {lineSync && renderSync(false)}
+
             {/* Font size + Tuner toggle row */}
             <div className="flex gap-2">
               <TeButton
