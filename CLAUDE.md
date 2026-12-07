@@ -53,6 +53,7 @@ Admin (`profiles.is_admin = true`):
 - `/admin` — dashboard
 - `/admin/artists`, `/admin/artists/new`, `/admin/artists/edit`
 - `/admin/songs`, `/admin/songs/edit`, `/admin/songs/variants/new`
+- `/admin/songs/sync` — line/chord sync of a variant with an official recording
 
 ---
 

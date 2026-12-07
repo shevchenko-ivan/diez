@@ -26,6 +26,44 @@ export interface LineSync {
   source: string;
   lines: Record<string, number>;
   grid?: BeatGrid;
+  /** Editor inputs (/admin/songs/sync): tempo and time of the first downbeat. */
+  edit?: { bpm: number; offset: number };
+}
+
+/** Validates a stored/submitted value; returns a clean LineSync or null. */
+export function parseLineSync(value: unknown): LineSync | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.videoId !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(v.videoId)) return null;
+  const num = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0 && x < 36000;
+  const lines: Record<string, number> = {};
+  if (v.lines && typeof v.lines === "object" && !Array.isArray(v.lines)) {
+    for (const [k, t] of Object.entries(v.lines as Record<string, unknown>)) {
+      if (/^\d{1,3}\.\d{1,3}$/.test(k) && num(t)) lines[k] = t;
+    }
+  }
+  const out: LineSync = {
+    videoId: v.videoId,
+    source: typeof v.source === "string" ? v.source.slice(0, 200) : "",
+    lines,
+  };
+  const g = v.grid as Record<string, unknown> | undefined;
+  if (g && typeof g === "object" && Array.isArray(g.bars) && Array.isArray(g.chords) && num(g.barLength)) {
+    const bars = (g.bars as unknown[]).filter(num).slice(0, 2000);
+    const chords = (g.chords as unknown[])
+      .filter(
+        (c): c is [number, string] =>
+          Array.isArray(c) && num(c[0]) && typeof c[1] === "string" && c[1].length > 0 && c[1].length <= 16,
+      )
+      .slice(0, 4000)
+      .map((c) => [c[0], c[1]] as [number, string]);
+    if (bars.length > 0 && g.barLength > 0.2) out.grid = { bars, barLength: g.barLength, chords };
+  }
+  const e = v.edit as Record<string, unknown> | undefined;
+  if (e && typeof e === "object" && num(e.bpm) && num(e.offset) && e.bpm >= 30 && e.bpm <= 300) {
+    out.edit = { bpm: e.bpm, offset: e.offset };
+  }
+  return out;
 }
 
 const PROTOTYPE: Record<string, LineSync> = {

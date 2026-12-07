@@ -258,7 +258,8 @@ export function SongViewer({
   const sectionsRef = useRef<HTMLDivElement>(null);
 
   // ── Line sync with the official recording (prototype) ──────────────────
-  const lineSync = getLineSync(song.activeVariantId ?? song.primaryVariantId);
+  // From the DB (migration 038); the in-code prototype map is the fallback.
+  const lineSync = song.lineSync ?? getLineSync(song.activeVariantId ?? song.primaryVariantId);
   const [syncLine, setSyncLine] = useState<string | null>(null);
   const syncSeekRef = useRef<((t: number) => void) | null>(null);
   const [tapMode, setTapMode] = useState(false);

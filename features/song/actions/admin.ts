@@ -9,6 +9,7 @@ import { pingIndexNow } from "@/lib/indexnow";
 import { slugify, dedupeSlug } from "@/lib/slugify";
 import { parseLyricsWithChords } from "../lib/parseLyrics";
 import { extractYoutubeId, extractYoutubeLesson } from "../lib/youtube";
+import { parseLineSync } from "../lib/lineSync";
 import { revalidateCatalog, type SongRef } from "../lib/revalidate-catalog";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -364,6 +365,46 @@ export async function updateVariant(formData: FormData) {
   const safeReturn = returnTo.startsWith("/") ? returnTo : "/admin";
   const sep = safeReturn.includes("?") ? "&" : "?";
   redirect(`${safeReturn}${sep}saved=variant`);
+}
+
+/**
+ * Saves (or clears, when `json` is empty) a variant's sync with an official
+ * recording — see migration 038. Called from /admin/songs/sync.
+ */
+export async function saveLineSync(
+  variantId: string,
+  json: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  const id = assertUuid(variantId, "ID варіанта");
+  let value: ReturnType<typeof parseLineSync> = null;
+  if (json.trim()) {
+    if (json.length > 400_000) return { ok: false, error: "Завеликий обсяг даних" };
+    try {
+      value = parseLineSync(JSON.parse(json));
+    } catch {
+      value = null;
+    }
+    if (!value) return { ok: false, error: "Невалідні дані синхронізації" };
+  }
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("song_variants")
+    .update({ line_sync: value })
+    .eq("id", id)
+    .select("song_id")
+    .single();
+  if (error) {
+    return {
+      ok: false,
+      error: error.code === "42703" || error.code === "PGRST204"
+        ? "У базі ще немає колонки line_sync (міграція 038 не застосована)"
+        : error.message,
+    };
+  }
+  const slug = await getSongSlug(data.song_id as string);
+  if (slug) revalidatePath(`/songs/${slug}`);
+  return { ok: true };
 }
 
 export async function setPrimaryVariant(formData: FormData) {

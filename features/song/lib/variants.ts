@@ -31,5 +31,6 @@ export function applyVariant(song: Song, variantId: string | undefined): Song {
     verifiedAt: target.verifiedAt,
     strumPatterns: target.strumPatterns?.length ? target.strumPatterns : song.strumPatterns,
     lessonYoutubeId: target.lessonYoutubeId ?? song.lessonYoutubeId,
+    lineSync: target.lineSync,
   };
 }

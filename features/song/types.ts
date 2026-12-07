@@ -1,3 +1,4 @@
+import type { LineSync } from "./lib/lineSync";
 import type { ChordDef } from "./data/chord-templates";
 
 export type Difficulty = "easy" | "medium" | "hard";
@@ -84,6 +85,8 @@ export interface SongVariant {
   strumPatterns?: StrumPattern[];
   /** This variant's own lesson video («ID» or «ID?t=12»); replaces the song's. */
   lessonYoutubeId?: string;
+  /** Sync with an official recording (migration 038). */
+  lineSync?: LineSync;
 }
 
 export interface Song {
@@ -115,6 +118,8 @@ export interface Song {
       (the artist page sorts its list on the client). */
   sourceViews?: number;
   variants?: SongVariant[];
+  /** Active variant's sync with an official recording, if any. */
+  lineSync?: LineSync;
   primaryVariantId?: string;
   activeVariantId?: string;
   /** Rich strumming patterns (multiple per song). */

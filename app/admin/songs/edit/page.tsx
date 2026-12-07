@@ -388,6 +388,16 @@ export default async function EditSongPage({
                   />
                 </FormField>
               )}
+
+              {activeVariant && (
+                <Link
+                  href={`/admin/songs/sync?id=${song.id}&variant=${activeVariant.id}`}
+                  className="text-sm font-semibold underline"
+                  style={{ color: "var(--orange)" }}
+                >
+                  Синхронізація акордів із записом (цей варіант) →
+                </Link>
+              )}
             </div>
           </div>
 

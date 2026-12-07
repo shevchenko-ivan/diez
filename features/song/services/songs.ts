@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { type Song, type SongSection, type SongVariant, type Difficulty, type StrumPattern, type Stroke, type NoteLength } from "../types";
 import { hasEnvVars } from "@/lib/utils";
 import { parseLyricsWithChords } from "../lib/parseLyrics";
+import { parseLineSync } from "../lib/lineSync";
 import { normalizeForSearch } from "../lib/translit";
 import type { ChordDef } from "../data/chord-templates";
 import { getTopicBySlug, type Topic } from "../data/topics";
@@ -801,6 +802,7 @@ export async function getSongBySlug(slug: string): Promise<Song | undefined> {
   if (songId) {
     const patternRows = await fetchPatternRows(client, songId);
     attachPatterns(song, patternRows);
+    await attachLineSync(client, song, songId);
   }
   return song;
 }
@@ -825,6 +827,25 @@ export async function getSongForReview(id: string): Promise<
   attachPatterns(song, await fetchPatternRows(admin, id));
 
   return { song, status: row.status as string, submittedBy: (row.submitted_by as string | null) ?? null };
+}
+
+// Per-variant sync with an official recording (migration 038). A separate
+// tiny query instead of one more tier in the select fallback chain; any error
+// (incl. the column not existing yet) just means "no sync".
+async function attachLineSync(client: SupabaseClient, song: Song, songId: string) {
+  const { data, error } = await client
+    .from("song_variants")
+    .select("id, line_sync")
+    .eq("song_id", songId)
+    .not("line_sync", "is", null);
+  if (error || !data) return;
+  for (const row of data as { id: string; line_sync: unknown }[]) {
+    const sync = parseLineSync(row.line_sync);
+    const variant = song.variants?.find((v) => v.id === row.id);
+    if (sync && variant) variant.lineSync = sync;
+  }
+  const primary = song.variants?.find((v) => v.isPrimary);
+  if (primary?.lineSync) song.lineSync = primary.lineSync;
 }
 
 // A song's strumming patterns, with `variant_id` (migration 037) when the
