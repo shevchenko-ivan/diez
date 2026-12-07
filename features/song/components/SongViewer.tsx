@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { simplifySong, beginnerChord } from "../lib/simpleChords";
 import { isNoBarreSong } from "../lib/barre";
 import dynamic from "next/dynamic";
 import { Song, SongSection } from "@/features/song/types";
@@ -182,7 +183,7 @@ function wrapLine(
 // ─── SongViewer ───────────────────────────────────────────────────────────────
 
 export function SongViewer({
-  song,
+  song: rawSong,
   editHref,
   editSlot,
   initialTranspose = 0,
@@ -229,6 +230,12 @@ export function SongViewer({
   // new variant opens in its own key (`initialTranspose` — ?t= or the key
   // saved with it, else 0); beginner mode stays on and re-picks the easiest
   // key for the new chords.
+  // Beginner mode also reduces chords to triads (A7 → A, Bbmaj7 → Bb) unless
+  // the triad would need a barre where the original doesn't (B7 stays B7).
+  const song = useMemo(
+    () => (beginnerMode ? simplifySong(rawSong, transpose) : rawSong),
+    [rawSong, beginnerMode, transpose],
+  );
   const [seenInitialTranspose, setSeenInitialTranspose] = useState(initialTranspose);
   const [seenVariantId, setSeenVariantId] = useState(song.activeVariantId);
   const variantChanged = song.activeVariantId !== seenVariantId;
@@ -291,7 +298,11 @@ export function SongViewer({
         onTime={handleSyncTime}
         seekRef={syncSeekRef}
         sticky={sticky}
-        grid={lineSync.grid}
+        grid={
+          beginnerMode && lineSync.grid
+            ? { ...lineSync.grid, chords: lineSync.grid.chords.map(([t, c]) => [t, beginnerChord(c, transpose)] as [number, string]) }
+            : lineSync.grid
+        }
         transpose={transpose}
         tapLines={
           tapMode
@@ -725,7 +736,7 @@ export function SongViewer({
             className="text-[11px] leading-tight mt-0.5"
             style={{ color: "var(--text-muted)" }}
           >
-            Тональність і аплікатури без баре
+            Легка тональність, без баре і септакордів
           </div>
         </div>
       </div>
