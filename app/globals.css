@@ -2208,7 +2208,7 @@ html[data-theme="dark"] {
   border-radius: 8px;
   margin-left: -6px;
   padding-left: 6px;
-  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
 .sync-line:hover { background: color-mix(in srgb, var(--orange) 6%, transparent); }
 .sync-line.sync-active {

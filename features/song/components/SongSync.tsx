@@ -93,6 +93,7 @@ export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines }: 
   return (
     <section
       aria-label="Грати під запис"
+      data-sync-player
       className="mb-4 md:mb-5"
       style={active ? { position: "sticky", top: 8, zIndex: 20 } : undefined}
     >

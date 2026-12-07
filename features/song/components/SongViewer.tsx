@@ -289,7 +289,14 @@ export function SongViewer({
     const el = Array.from(
       sectionsRef.current.querySelectorAll<HTMLElement>(`[data-sync="${syncLine}"]`),
     ).find((n) => n.offsetParent !== null);
-    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (!el) return;
+    // Land the line in the upper third of the space below the sticky player.
+    const playerBottom =
+      document.querySelector("[data-sync-player]")?.getBoundingClientRect().bottom ?? 0;
+    const free = window.innerHeight - Math.max(0, playerBottom);
+    const target = Math.max(0, playerBottom) + free / 3;
+    const top = el.getBoundingClientRect().top;
+    window.scrollTo({ top: window.scrollY + top - target, behavior: "smooth" });
   }, [syncLine]);
   const probeRef = useRef<HTMLSpanElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -824,7 +831,7 @@ export function SongViewer({
                 </div>
                 <div className="overflow-y-auto px-4 pb-5 pt-4 flex flex-col gap-5" style={{ WebkitOverflowScrolling: "touch" }}>{/* keyframes for translateY animation removed — scroll-snap drives the slide in/out now */}
               {/* Audio player (compact) — at top */}
-              {song.youtubeId && (
+              {song.youtubeId && !lineSync && (
                 <div className="pb-3" style={{ borderBottom: "1px solid var(--border, rgba(0,0,0,0.08))" }}>
                   <SongPlayer
                     youtubeId={song.youtubeId}
@@ -1447,7 +1454,7 @@ export function SongViewer({
             )}
 
             {/* Audio player */}
-            {song.youtubeId && (
+            {song.youtubeId && !lineSync && (
               <SongPlayer
                 youtubeId={song.youtubeId}
                 title={song.title}
