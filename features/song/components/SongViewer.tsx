@@ -290,6 +290,8 @@ export function SongViewer({
         onTime={handleSyncTime}
         seekRef={syncSeekRef}
         sticky={sticky}
+        grid={lineSync.grid}
+        transpose={transpose}
         tapLines={
           tapMode
             ? song.sections.flatMap((sec, si) =>

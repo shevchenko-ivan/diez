@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Play } from "lucide-react";
+import { ChordStrip } from "./ChordStrip";
+import type { BeatGrid } from "../lib/lineSync";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -18,6 +20,9 @@ interface SongSyncProps {
   /** Stick to the top of the lyrics column while playing (phones). The
    *  desktop copy sits in the already-sticky right column instead. */
   sticky?: boolean;
+  /** Beat grid + chord times: shows the beat strip under the video. */
+  grid?: BeatGrid;
+  transpose?: number;
 }
 
 /**
@@ -26,11 +31,12 @@ interface SongSyncProps {
  * visible youtube-nocookie player via the IFrame API so we can read
  * currentTime. Sticks to the top of the lyrics column while it plays.
  */
-export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines, sticky = true }: SongSyncProps) {
+export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines, sticky = true, grid, transpose = 0 }: SongSyncProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const [active, setActive] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
   const onTimeRef = useRef(onTime);
   useEffect(() => { onTimeRef.current = onTime; }, [onTime]);
 
@@ -59,8 +65,10 @@ export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines, st
         const p = playerRef.current;
         if (!p?.getCurrentTime) return;
         const isPlaying = p.getPlayerState?.() === window.YT.PlayerState.PLAYING;
-        onTimeRef.current(p.getCurrentTime() ?? 0, isPlaying);
-      }, 200);
+        const t = p.getCurrentTime() ?? 0;
+        setTime(t);
+        onTimeRef.current(t, isPlaying);
+      }, 100);
     };
     const tryInit = () => {
       if (cancelled) return;
@@ -142,6 +150,9 @@ export function SongSync({ videoId, title, artist, onTime, seekRef, tapLines, st
           </button>
         )}
       </div>
+      {grid && active && (
+        <ChordStrip grid={grid} time={time} transpose={transpose} onSeek={(t) => seekRef.current?.(t)} />
+      )}
       {tapLines && active && (
         <TapPanel tapLines={tapLines} playerRef={playerRef} playing={playing} />
       )}
