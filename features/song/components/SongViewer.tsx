@@ -1019,7 +1019,7 @@ export function SongViewer({
               Phones / focus mode: sticky above the lyrics. Desktop: its own
               block in the right column (see the aside below). */}
           {lineSync && (
-            <div className={focusMode ? "" : "lg:hidden"}>{renderSync(true)}</div>
+            <div className={focusMode ? "contents" : "contents lg:hidden"}>{renderSync(true)}</div>
           )}
 
           {/* Song sections — single unified block */}

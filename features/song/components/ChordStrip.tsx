@@ -56,8 +56,8 @@ export function ChordStrip({ grid, time, transpose, onSeek }: ChordStripProps) {
   const shownNext = nextChord ? transposeChord(nextChord, transpose) : undefined;
   const def = shown ? lookupChord(shown)?.[0] : undefined;
 
-  // Keep the current beat one bar from the left edge.
-  const offset = Math.max(0, cur - 4) * CELL;
+  // Keep the current beat second from the left so the next change is visible.
+  const offset = Math.max(0, cur - 1) * CELL;
 
   return (
     <div className="mt-2 rounded-2xl te-surface overflow-hidden" aria-label="Такти й акорди">
