@@ -54,22 +54,70 @@ function uniformBars(bpm: number, offset: number, duration: number): number[] {
   return bars;
 }
 
-function Btn({ children, onClick, disabled, primary, title }: {
-  children: React.ReactNode; onClick?: () => void; disabled?: boolean; primary?: boolean; title?: string;
+function Btn({ children, onClick, disabled, primary, big, active, title }: {
+  children: React.ReactNode; onClick?: () => void; disabled?: boolean; primary?: boolean; big?: boolean; active?: boolean; title?: string;
 }) {
   return (
     <TeButton
       shape="pill"
-      size="sm"
-      tone={primary ? "orange" : "default"}
+      size={big ? "md" : "sm"}
+      active={active}
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className="px-3 text-xs font-bold whitespace-nowrap"
-      style={primary ? { background: "var(--orange)", color: "#fff" } : undefined}
+      className={`${big ? "px-5 text-sm" : "px-3 text-xs"} font-bold whitespace-nowrap disabled:opacity-40`}
+      // The pill's cream text-shadow smears white text on orange: switch it off.
+      style={
+        primary
+          ? { background: "var(--orange)", color: "#1a1a1a", textShadow: "none" }
+          : active
+            ? { background: "var(--text)", color: "var(--bg)", textShadow: "none" }
+            : undefined
+      }
     >
       {children}
     </TeButton>
+  );
+}
+
+/** One numbered step: what to do, in plain words, with a done mark. */
+function Step({ n, title, done, note, locked, children }: {
+  n: number; title: string; done: boolean; note?: string; locked?: string; children: React.ReactNode;
+}) {
+  return (
+    <section className="te-surface rounded-2xl p-4" style={{ opacity: locked ? 0.6 : 1 }}>
+      <div className="flex items-center gap-3">
+        <span
+          className="flex items-center justify-center rounded-full text-xs font-bold shrink-0"
+          style={{
+            width: 26, height: 26,
+            background: done ? "var(--orange)" : "transparent",
+            color: done ? "#fff" : "var(--text-muted)",
+            border: done ? "none" : "1.5px solid var(--text-muted)",
+          }}
+        >
+          {done ? <Check size={15} strokeWidth={3} /> : n}
+        </span>
+        <h2 className="text-base font-bold" style={{ color: "var(--text)" }}>{title}</h2>
+        {note && <span className="ml-auto text-xs font-mono" style={{ color: "var(--text-muted)" }}>{note}</span>}
+      </div>
+      <div className="mt-3 space-y-3">
+        {locked ? <p className="text-sm" style={{ color: "var(--text-muted)" }}>{locked}</p> : children}
+      </div>
+    </section>
+  );
+}
+
+function Hint({ children }: { children: React.ReactNode }) {
+  return <p className="text-sm" style={{ color: "var(--text-muted)" }}>{children}</p>;
+}
+
+function More({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <details className="text-xs" style={{ color: "var(--text-muted)" }}>
+      <summary className="cursor-pointer select-none font-bold">{label}</summary>
+      <div className="mt-2 flex flex-wrap items-end gap-2">{children}</div>
+    </details>
   );
 }
 
@@ -106,6 +154,9 @@ export function SyncEditor({ variantId, songSlug, sections, initial, defaultVide
   const [selected, setSelected] = useState<number | null>(null);
   const [time, setTime] = useState(0);
   const [lrc, setLrc] = useState("");
+  const [lineMode, setLineMode] = useState<"tap" | "lrc">("tap");
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const [tapCount, setTapCount] = useState(0);
   // Cell popup (Chordify-style): actions, or the Root / Type / Bass editor.
   const [popup, setPopup] = useState<{ i: number; edit: boolean } | null>(null);
   const [draft, setDraft] = useState({ root: "", type: "", bass: "" });
@@ -200,7 +251,7 @@ export function SyncEditor({ variantId, songSlug, sections, initial, defaultVide
   const buildGrid = () => {
     const duration = (playerRef.current?.getDuration?.() as number | undefined) || 300;
     rebuild(uniformBars(bpm, offset, duration), (60 / bpm) * BEATS_PER_BAR);
-    setMsg("Сітку побудовано з темпу й першої долі.");
+    setMsg("");
   };
 
   /** Move every chord one cell left (−1, earlier) or right (+1, later);
@@ -257,16 +308,33 @@ export function SyncEditor({ variantId, songSlug, sections, initial, defaultVide
     setPopup({ i: popup.i, edit: false });
   };
 
-  const taps = useRef<number[]>([]);
+  /** Tap along with the playing record: tempo from the tap spacing, first
+   *  beat from where the taps fall in the video. Builds the grid by itself. */
+  const TAPS_NEEDED = 8;
+  const taps = useRef<{ at: number; video: number }[]>([]);
   const tapTempo = () => {
-    const t = performance.now();
-    const list = taps.current;
-    if (list.length && t - list[list.length - 1] > 2500) list.length = 0;
-    list.push(t);
-    if (list.length >= 4) {
-      const span = (list[list.length - 1] - list[0]) / (list.length - 1);
-      setBpm(Math.round((60000 / span) * 10) / 10);
+    if (playerRef.current?.getPlayerState?.() !== 1) {
+      taps.current = [];
+      setTapCount(0);
+      return setMsg("Спершу увімкніть запис, потім стукайте в такт.");
     }
+    const at = performance.now();
+    const list = taps.current;
+    if (list.length && at - list[list.length - 1].at > 2500) list.length = 0;
+    list.push({ at, video: now() });
+    setTapCount(list.length);
+    if (list.length < TAPS_NEEDED) return;
+    const beat = (list[list.length - 1].at - list[0].at) / (list.length - 1) / 1000;
+    const nextBpm = Math.round((60 / beat) * 10) / 10;
+    const bar = beat * BEATS_PER_BAR;
+    // Average where beat 0 sits, so one sloppy tap doesn't move the grid.
+    const t0 = list.reduce((sum, tap, k) => sum + tap.video - k * beat, 0) / list.length;
+    const nextOffset = r2(((t0 % bar) + bar) % bar);
+    setBpm(nextBpm);
+    setOffset(nextOffset);
+    const duration = (playerRef.current?.getDuration?.() as number | undefined) || 300;
+    rebuild(uniformBars(nextBpm, nextOffset, duration), (60 / nextBpm) * BEATS_PER_BAR);
+    setMsg("");
   };
 
   const firstBeatNow = () => {
@@ -300,21 +368,38 @@ export function SyncEditor({ variantId, songSlug, sections, initial, defaultVide
     );
   };
 
-  const nextUntimed = sungLines.find((l) => lines[l.key] === undefined);
+  const lastTimed = sungLines.reduce((last, l, i) => (lines[l.key] !== undefined ? i : last), -1);
+  const nextUntimed = sungLines.find((l, i) => i > lastTimed && !skipped.has(l.key));
   const tapLine = useCallback(() => {
     if (!nextUntimed) return;
     const t = r2(now());
     setLines((prev) => ({ ...prev, [nextUntimed.key]: t }));
   }, [nextUntimed]);
+  const skipLine = () => {
+    if (nextUntimed) setSkipped((prev) => new Set(prev).add(nextUntimed.key));
+  };
+  /** Step back: forget the last skip, or else the last timed line. */
+  const undoLine = () => {
+    const from = sungLines.findIndex((l) => l.key === nextUntimed?.key);
+    const end = from < 0 ? sungLines.length : from;
+    const prev = sungLines[end - 1];
+    if (!prev) return;
+    if (skipped.has(prev.key)) {
+      setSkipped((old) => { const next = new Set(old); next.delete(prev.key); return next; });
+    } else {
+      setLines((old) => { const next = { ...old }; delete next[prev.key]; return next; });
+      seek((lines[prev.key] ?? 0) - 3);
+    }
+  };
 
   const nudgeLines = (d: number) =>
     setLines((prev) => Object.fromEntries(Object.entries(prev).map(([k, t]) => [k, r2(Math.max(0, t + d))])));
 
   // ── Chords from the verified text → grid ─────────────────────────────────
   const autoFill = () => {
-    if (!beats.length) return setMsg("Спершу побудуйте сітку.");
+    if (!beats.length) return setMsg("Спершу задайте ритм (крок 2).");
     const timed = sungLines.filter((l) => lines[l.key] !== undefined);
-    if (!timed.length) return setMsg("Спершу задайте час рядків (LRC або тап).");
+    if (!timed.length) return setMsg("Спершу позначте початок рядків (крок 3).");
     const next: Record<number, string> = {};
     let last = -1;
     const place = (t: number, chord: string) => {
@@ -417,103 +502,154 @@ export function SyncEditor({ variantId, songSlug, sections, initial, defaultVide
   const rows: number[][] = [];
   for (let i = 0; i < beats.length; i += 16) rows.push(Array.from({ length: Math.min(16, beats.length - i) }, (_, k) => i + k));
 
-  const card = "te-surface rounded-2xl p-4 space-y-3";
-  const label = "text-[10px] font-bold tracking-widest uppercase";
   const timedCount = sungLines.filter((l) => lines[l.key] !== undefined).length;
+  const chordCount = Object.keys(cells).length;
   const iconBtn = "w-7 h-7 flex items-center justify-center rounded-md disabled:opacity-30";
-
   const popupChord = popup ? cells[popup.i] : undefined;
+  const hasGrid = beats.length > 0;
+  const linesDone = timedCount > 0 && !nextUntimed;
 
   return (
     <div className="space-y-4" style={{ color: "var(--text)" }}>
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className={card}>
-          <div className={label} style={{ color: "var(--text-muted)" }}>1. Офіційний запис</div>
-          <Field
-            label="Посилання на відео YouTube"
-            hint="Лише офіційний канал артиста або YouTube Music. Не кавер і не розбір."
-          >
-            <Youtube size={16} style={{ color: videoId ? "#e33" : "var(--text-muted)", flexShrink: 0 }} />
-            <input
-              value={videoInput}
-              onChange={(e) => setVideoInput(e.target.value)}
-              onFocus={(e) => e.target.select()}
-              placeholder="Вставте посилання: https://youtu.be/…"
-              className="field-input"
-            />
-          </Field>
-          {videoInput && !videoId && (
-            <p className="text-xs" style={{ color: "var(--orange)" }}>Не бачу тут відео YouTube. Перевірте посилання.</p>
-          )}
-          <div className="relative w-full overflow-hidden rounded-xl" style={{ aspectRatio: "16 / 9", background: "#000" }}>
-            <div ref={mountRef} className="absolute inset-0 [&_iframe]:w-full [&_iframe]:h-full" />
-          </div>
-        </section>
+      <div className="grid gap-4 items-start lg:grid-cols-2">
+        <div className="lg:sticky lg:top-4">
+          <Step n={1} title="Офіційний запис" done={!!videoId}>
+            <Field label="Посилання на відео YouTube" hint="Лише офіційний канал артиста або YouTube Music. Не кавер і не розбір.">
+              <Youtube size={16} style={{ color: videoId ? "#e33" : "var(--text-muted)", flexShrink: 0 }} />
+              <input
+                value={videoInput}
+                onChange={(e) => setVideoInput(e.target.value)}
+                onFocus={(e) => e.target.select()}
+                placeholder="Вставте посилання: https://youtu.be/…"
+                className="field-input"
+              />
+            </Field>
+            {videoInput && !videoId && (
+              <p className="text-xs" style={{ color: "var(--orange)" }}>Не бачу тут відео YouTube. Перевірте посилання.</p>
+            )}
+            <div className="relative w-full overflow-hidden rounded-xl" style={{ aspectRatio: "16 / 9", background: "#000" }}>
+              <div ref={mountRef} className="absolute inset-0 [&_iframe]:w-full [&_iframe]:h-full" />
+            </div>
+          </Step>
+        </div>
 
         <div className="space-y-4">
-          <section className={card}>
-            <div className={label} style={{ color: "var(--text-muted)" }}>2. Темп і перша доля</div>
-            <div className="flex flex-wrap items-end gap-3">
+          <Step
+            n={2}
+            title="Ритм"
+            done={hasGrid}
+            note={hasGrid ? `${Math.round(bpm * 10) / 10} BPM · ${bars.length} тактів` : undefined}
+            locked={videoId ? undefined : "Спершу вставте посилання на запис."}
+          >
+            <Hint>
+              Увімкніть запис і натискайте кнопку в такт, на кожну долю: «раз, два, три, чотири».
+              Почніть із «раз». Після {TAPS_NEEDED} натискань темп визначиться сам.
+            </Hint>
+            <div className="flex flex-wrap items-center gap-3">
+              <Btn primary big onClick={tapTempo}>Стукати в такт</Btn>
+              {tapCount > 0 && (
+                <span className="text-sm font-mono" style={{ color: "var(--text-muted)" }}>
+                  {tapCount < TAPS_NEEDED ? `${tapCount} з ${TAPS_NEEDED}` : `${bpm} BPM. Можна стукати далі, щоб уточнити.`}
+                </span>
+              )}
+            </div>
+            <More label="Ввести темп вручну">
               <Field label="Темп, BPM" className="w-28">
                 <input type="number" step="0.1" min={30} max={300} value={bpm}
                   onChange={(e) => setBpm(Number(e.target.value) || 120)} className="field-input font-mono" />
               </Field>
-              <Btn onClick={tapTempo} title="Тисніть у такт 4+ рази">Настукати темп</Btn>
               <Field label="Перша доля, с" className="w-28">
                 <input type="number" step="0.01" min={0} value={offset}
                   onChange={(e) => setOffset(Number(e.target.value) || 0)} className="field-input font-mono" />
               </Field>
-              <Btn onClick={firstBeatNow} title="Час відео зараз стає першою долею">Перша доля = зараз</Btn>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Btn primary onClick={buildGrid}>Побудувати сітку</Btn>
-            </div>
-          </section>
+              <Btn onClick={firstBeatNow} title="Момент відео зараз стає першою долею такту">Перша доля = зараз</Btn>
+              <Btn onClick={buildGrid}>Застосувати</Btn>
+            </More>
+          </Step>
 
-          <section className={card}>
-            <div className={label} style={{ color: "var(--text-muted)" }}>
-              3. Час рядків · {timedCount}/{sungLines.length}
+          <Step
+            n={3}
+            title="Слова"
+            done={linesDone}
+            note={`${timedCount} з ${sungLines.length} рядків`}
+            locked={videoId ? undefined : "Спершу вставте посилання на запис."}
+          >
+            <div className="flex gap-2">
+              <Btn active={lineMode === "tap"} onClick={() => setLineMode("tap")}>Позначити під запис</Btn>
+              <Btn active={lineMode === "lrc"} onClick={() => setLineMode("lrc")}>Вставити готовий LRC</Btn>
             </div>
-            <div className="te-inset px-3 py-2" style={{ borderRadius: "0.75rem" }}>
-              <textarea
-                value={lrc}
-                onChange={(e) => setLrc(e.target.value)}
-                placeholder={"Вставте синхронний текст (LRC):\n[00:10.18] перший рядок\n[00:13.98] другий рядок"}
-                className="field-input w-full h-20 font-mono text-xs resize-y"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Btn onClick={applyLrc}>Прив&apos;язати з LRC</Btn>
-              <Btn onClick={tapLine} disabled={!nextUntimed}>Тап рядка (Enter)</Btn>
-              <Btn onClick={() => nudgeLines(-0.1)}>−0,1 с</Btn>
-              <Btn onClick={() => nudgeLines(0.1)}>+0,1 с</Btn>
-              <Btn onClick={() => setLines({})}>Очистити</Btn>
-            </div>
-            {nextUntimed && (
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Наступний рядок для тапу: <b style={{ color: "var(--text)" }}>{nextUntimed.line.lyrics}</b>
-              </p>
+            {lineMode === "tap" ? (
+              <>
+                <Hint>Увімкніть запис і тисніть Enter щоразу, коли починається рядок.</Hint>
+                {nextUntimed ? (
+                  <div className="te-inset px-3 py-2" style={{ borderRadius: "0.75rem" }}>
+                    <div className="text-[11px] font-bold" style={{ color: "var(--text-muted)" }}>Наступний рядок</div>
+                    <div className="font-mono text-sm font-bold">{nextUntimed.line.lyrics}</div>
+                  </div>
+                ) : (
+                  <Hint>{timedCount ? "Усі рядки позначено." : "У тексті немає рядків зі словами."}</Hint>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Btn primary big onClick={tapLine} disabled={!nextUntimed}>Рядок почався (Enter)</Btn>
+                  <Btn onClick={skipLine} disabled={!nextUntimed} title="Примітка або рядок, який не співають">Пропустити рядок</Btn>
+                  <Btn onClick={undoLine} disabled={!timedCount && !skipped.size}>Крок назад</Btn>
+                </div>
+              </>
+            ) : (
+              <>
+                <Hint>Синхронний текст із часом кожного рядка, наприклад з lrclib.net.</Hint>
+                <div className="te-inset px-3 py-2" style={{ borderRadius: "0.75rem" }}>
+                  <textarea
+                    value={lrc}
+                    onChange={(e) => setLrc(e.target.value)}
+                    placeholder={"[00:10.18] перший рядок\n[00:13.98] другий рядок"}
+                    className="field-input w-full h-24 font-mono text-xs resize-y"
+                  />
+                </div>
+                <Btn primary big onClick={applyLrc} disabled={!lrc.trim()}>Застосувати час рядків</Btn>
+              </>
             )}
-          </section>
+            {timedCount > 0 && (
+              <More label="Підправити">
+                <Btn onClick={() => nudgeLines(-0.1)}>Усі рядки на 0,1 с раніше</Btn>
+                <Btn onClick={() => nudgeLines(0.1)}>Усі рядки на 0,1 с пізніше</Btn>
+                <Btn onClick={() => { setLines({}); setSkipped(new Set()); }}>Почати спочатку</Btn>
+              </More>
+            )}
+          </Step>
         </div>
       </div>
 
-      <section className={card}>
+      <Step
+        n={4}
+        title="Акорди"
+        done={chordCount > 0}
+        note={chordCount ? `${chordCount} акордів` : undefined}
+        locked={!hasGrid ? "Спершу задайте ритм (крок 2)." : undefined}
+      >
         <div className="flex flex-wrap items-center gap-2">
-          <div className={label} style={{ color: "var(--text-muted)" }}>4. Акорди в сітці</div>
-          <Btn primary onClick={autoFill}>Розкласти акорди з тексту</Btn>
-          <Btn onClick={() => shiftChords(-1)} disabled={!beats.length} title="Усі акорди на одну клітинку раніше">◀ Усі акорди на долю</Btn>
-          <Btn onClick={() => shiftChords(1)} disabled={!beats.length} title="Усі акорди на одну клітинку пізніше">Усі акорди на долю ▶</Btn>
+          <Btn primary={!chordCount} big={!chordCount} onClick={autoFill} disabled={!timedCount}
+            title={timedCount ? undefined : "Спершу позначте початок рядків (крок 3)"}>
+            {chordCount ? "Розкласти з тексту наново" : "Розкласти акорди з тексту"}
+          </Btn>
+          {chordCount > 0 && (
+            <>
+              <Btn onClick={() => shiftChords(-1)} title="Усі акорди на одну клітинку раніше">◀ Усі раніше</Btn>
+              <Btn onClick={() => shiftChords(1)} title="Усі акорди на одну клітинку пізніше">Усі пізніше ▶</Btn>
+            </>
+          )}
         </div>
-        <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-          Клітинка = доля. Клік відкриває меню акорду й перемотує запис. ←/→ рух, Delete прибирає акорд, Esc закриває меню.
-        </p>
-        {beats.length === 0 ? (
-          <p className="text-sm" style={{ color: "var(--text-muted)" }}>Сітки ще немає. Задайте темп і першу долю, потім «Побудувати сітку».</p>
-        ) : (
-          <div ref={gridRef} className="space-y-1 overflow-x-auto pb-24">
+        <Hint>
+          {chordCount
+            ? "Клітинка — одна доля, товста риска — початок такту. Клікніть клітинку, щоб змінити, посунути чи прибрати акорд."
+            : timedCount
+              ? "Акорди візьмемо з тексту пісні й поставимо за часом рядків. Потім поправите окремі клітинки."
+              : "Щоб розкласти акорди автоматично, позначте початок рядків у кроці 3. Або клікайте клітинки й ставте акорди вручну."}
+        </Hint>
+        {(
+          <div ref={gridRef} className="overflow-x-auto pb-24">
             {rows.map((row) => (
-              <div key={row[0]} className="flex" style={{ minWidth: 640 }}>
+              <div key={row[0]} className="flex" style={{ minWidth: 640, paddingTop: 16 }}>
                 {row.map((i) => (
                   <div key={i} className="relative flex-1" style={{ marginRight: 2 }}>
                     <button
@@ -533,10 +669,16 @@ export function SyncEditor({ variantId, songSlug, sections, initial, defaultVide
                       }}
                     >
                       {cells[i] ?? ""}
-                      {lineStarts[i] !== undefined && (
-                        <span aria-hidden className="absolute right-1 top-1 rounded-full" style={{ width: 5, height: 5, background: "var(--orange)" }} />
-                      )}
                     </button>
+                    {lineStarts[i] !== undefined && (
+                      <span
+                        aria-hidden
+                        className="absolute left-1 text-[10px] whitespace-nowrap overflow-hidden pointer-events-none"
+                        style={{ top: -14, maxWidth: "390%", textOverflow: "ellipsis", color: "var(--text-muted)" }}
+                      >
+                        {lineStarts[i]}
+                      </span>
+                    )}
                     {popup?.i === i && (
                       <div
                         data-cell-popup
@@ -601,13 +743,21 @@ export function SyncEditor({ variantId, songSlug, sections, initial, defaultVide
             </datalist>
           </div>
         )}
-      </section>
+      </Step>
 
-      <section className={`${card} flex flex-wrap items-center gap-2`} style={{ position: "sticky", bottom: 8, zIndex: 30 }}>
-        <Btn primary onClick={() => save(false)} disabled={saving || !canSave}>{saving ? "Зберігаю…" : "Зберегти"}</Btn>
-        <Btn onClick={() => save(true)} disabled={saving || !canSave}>Прибрати синхронізацію</Btn>
+      <section className="te-surface rounded-2xl p-4 flex flex-wrap items-center gap-3" style={{ position: "sticky", bottom: 8, zIndex: 30 }}>
+        <Btn primary big onClick={() => save(false)} disabled={saving || !canSave}>{saving ? "Зберігаю…" : "Зберегти"}</Btn>
         <TeButton shape="pill" size="sm" href={`/songs/${songSlug}?v=${variantId}`} className="px-3 text-xs font-bold">Відкрити пісню</TeButton>
         <span className="text-sm" role="status" style={{ color: "var(--text-muted)" }}>{msg}</span>
+        <button
+          type="button"
+          className="ml-auto text-xs underline disabled:opacity-40"
+          style={{ color: "var(--text-muted)" }}
+          disabled={saving || !canSave}
+          onClick={() => { if (window.confirm("Прибрати синхронізацію цього варіанту?")) save(true); }}
+        >
+          Прибрати синхронізацію
+        </button>
         {!canSave && (
           <span className="w-full text-[11px]" style={{ color: "var(--text-muted)" }}>
             Збереження вимкнене: у базі немає колонки line_sync (міграція 038).
