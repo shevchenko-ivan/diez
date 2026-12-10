@@ -10,6 +10,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createVariant } from "@/features/song/actions/admin";
 import { AutoResizeTextarea } from "../../edit/AutoResizeTextarea";
 import { Save, BadgeCheck } from "lucide-react";
+import Link from "next/link";
+import { serializeSections } from "@/features/song/lib/serialize-sections";
 
 export const metadata = { title: "Новий варіант — Diez" };
 
@@ -19,7 +21,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export default async function NewVariantPage({
   searchParams,
 }: {
-  searchParams: Promise<{ songId?: string }>;
+  searchParams: Promise<{ songId?: string; from?: string }>;
 }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -30,7 +32,7 @@ export default async function NewVariantPage({
     .from("profiles").select("is_admin").eq("id", user.id).single();
   if (!profile?.is_admin) redirect("/");
 
-  const { songId } = await searchParams;
+  const { songId, from } = await searchParams;
   if (!songId || !UUID_RE.test(songId)) redirect("/admin/songs");
 
   const { data: song } = await admin
@@ -40,12 +42,16 @@ export default async function NewVariantPage({
     .single();
   if (!song) redirect("/admin/songs");
 
-  const { count: variantsCount } = await admin
+  const { data: variants } = await admin
     .from("song_variants")
-    .select("id", { count: "exact", head: true })
-    .eq("song_id", song.id);
+    .select("id, label, key, capo, sections")
+    .eq("song_id", song.id)
+    .order("created_at", { ascending: true });
 
-  const nextIndex = (variantsCount ?? 0) + 1;
+  // «Почати з варіанта»: the new variant starts as a copy of an existing one, text
+  // in editor form, so chords keep their places (copying from the song page glued them).
+  const source = from ? variants?.find((v) => v.id === from) : undefined;
+  const nextIndex = (variants?.length ?? 0) + 1;
   const defaultLabel = `Варіант ${nextIndex}`;
 
   return (
@@ -54,7 +60,7 @@ export default async function NewVariantPage({
         <BackButton fallback={`/songs/${song.slug}`} />
       </div>
 
-      <form action={createVariant} className="space-y-6">
+      <form key={source?.id ?? "empty"} action={createVariant} className="space-y-6">
         <input type="hidden" name="songId" value={song.id} />
 
         <div className="te-surface p-8 md:p-10" style={{ borderRadius: "2rem" }}>
@@ -71,12 +77,12 @@ export default async function NewVariantPage({
                 <input name="label" required defaultValue={defaultLabel} className="field-input" style={{ color: "var(--text)" }} />
               </FormField>
               <FormField label="Тональність">
-                <select name="key" defaultValue={song.key ?? "Am"} className="field-input" style={{ color: "var(--text)" }}>
+                <select name="key" defaultValue={source?.key ?? song.key ?? "Am"} className="field-input" style={{ color: "var(--text)" }}>
                   {KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
                 </select>
               </FormField>
               <FormField label="Капо">
-                <input name="capo" type="number" min={0} max={12} placeholder="0" className="field-input" style={{ color: "var(--text)" }} />
+                <input name="capo" type="number" min={0} max={12} placeholder="0" defaultValue={source?.capo ?? undefined} className="field-input" style={{ color: "var(--text)" }} />
               </FormField>
             </div>
 
@@ -104,9 +110,30 @@ export default async function NewVariantPage({
           <h2 className="text-lg font-bold mb-6 uppercase tracking-tighter" style={{ color: "var(--text)" }}>
             Текст з акордами *
           </h2>
+          {variants && variants.length > 0 && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 text-xs" style={{ color: "var(--text-muted)" }}>
+              <span>Почати з варіанта:</span>
+              {variants.map((v) => (
+                <Link
+                  key={v.id}
+                  prefetch={false}
+                  href={`/admin/songs/variants/new?songId=${song.id}&from=${v.id}`}
+                  className="px-3 py-1.5 rounded-full font-bold"
+                  style={{
+                    color: v.id === source?.id ? "#fff" : "var(--text)",
+                    background: v.id === source?.id ? "var(--orange)" : "var(--surface)",
+                    border: "1px solid var(--border, rgba(0,0,0,0.1))",
+                  }}
+                >
+                  {v.label}
+                </Link>
+              ))}
+            </div>
+          )}
           <div className="te-inset p-4" style={{ borderRadius: "1rem" }}>
             <AutoResizeTextarea
               name="lyrics_with_chords"
+              defaultValue={source ? serializeSections(source.sections) : undefined}
               placeholder={"Куплет 1:\n[Am]Слова пісні [C]тут\n[G]Наступний рядок\n\nПриспів:\n[F]Приспів тут"}
               className="field-input w-full resize-none font-mono text-xs leading-relaxed"
               style={{ color: "var(--text)" }}
