@@ -110,6 +110,13 @@ export default async function EditSongPage({
     verified_at?: string | null;
     lesson_youtube_id?: string | null;
   }>;
+  // Same order as on the song page: primary, then expert-checked, then by age.
+  allVariants.sort((a, b) => {
+    const ap = a.id === primaryVariantId, bp = b.id === primaryVariantId;
+    if (ap !== bp) return ap ? -1 : 1;
+    if (!!a.verified_at !== !!b.verified_at) return a.verified_at ? -1 : 1;
+    return a.created_at.localeCompare(b.created_at);
+  });
 
   const requested =
     variantParam && UUID_RE.test(variantParam)
@@ -353,17 +360,15 @@ export default async function EditSongPage({
             </div>
           )}
 
-          {/* ── Variant label + side actions (non-primary only) ───────── */}
-          {isActivePrimary ? (
-            <input type="hidden" name="label" value={activeVariant.label} />
-          ) : (
-            <div className="te-surface p-6" style={{ borderRadius: "1.5rem" }}>
-              <div className="flex items-end gap-4 flex-wrap">
-                <div className="flex-1 min-w-[200px]">
-                  <FormField label="Назва варіанту">
-                    <input name="label" defaultValue={activeVariant.label} className="field-input" style={{ color: "var(--text)" }} />
-                  </FormField>
-                </div>
+          {/* ── Variant label (any variant, the primary too) + side actions (non-primary only) ── */}
+          <div className="te-surface p-6" style={{ borderRadius: "1.5rem" }}>
+            <div className="flex items-end gap-4 flex-wrap">
+              <div className="flex-1 min-w-[200px]">
+                <FormField label={isActivePrimary ? "Назва варіанту (основний)" : "Назва варіанту"}>
+                  <input key={activeVariant.id} name="label" defaultValue={activeVariant.label} className="field-input" style={{ color: "var(--text)" }} />
+                </FormField>
+              </div>
+              {!isActivePrimary && (
                 <div className="flex items-center gap-2 flex-shrink-0 pb-1.5">
                   <button
                     type="submit"
@@ -385,9 +390,9 @@ export default async function EditSongPage({
                     <Trash2 size={13} />
                   </button>
                 </div>
-              </div>
+              )}
             </div>
-          )}
+          </div>
 
           {/* ── Відео-розбір цього варіанту (перекриває пісенне) ──────── */}
           {editOwnLesson && (
