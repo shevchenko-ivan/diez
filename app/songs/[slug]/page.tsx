@@ -417,6 +417,12 @@ export default async function SongPage({
         {/* ── Song Viewer (Chords, Lyrics, Controls) ── */}
         <ActiveSongViewer />
 
+        {/* «Знайшли помилку?» — visible, a teacher could not find the small
+            complaint link below without a hint. Same form, reason preset. */}
+        <div className="mt-6">
+          <ReportButton slug={slug} mode="mistake" />
+        </div>
+
         {/* Instrument caption — honest (every song is playable on all three
             instruments via the toggle inside SongViewer) and a real on-page
             signal for "«пісня» акорди для укулеле / піаніно" long-tails. The

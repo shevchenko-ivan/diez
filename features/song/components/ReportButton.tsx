@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Flag, X, CheckCircle2 } from "lucide-react";
+import { Flag, X, CheckCircle2, PencilLine } from "lucide-react";
 import { reportSong } from "@/features/song/actions/reports";
 
 const REASONS = [
@@ -13,7 +13,10 @@ const REASONS = [
   { value: "other", label: "Інше" },
 ];
 
-export function ReportButton({ slug }: { slug: string }) {
+/** `mistake`: the visible «Знайшли помилку?» button under the song, opens the same
+ *  form with «Неправильний текст / акорди» chosen. Default: the small complaint link. */
+export function ReportButton({ slug, mode = "complaint" }: { slug: string; mode?: "complaint" | "mistake" }) {
+  const isMistake = mode === "mistake";
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [result, formAction, pending] = useActionState(reportSong, null);
@@ -36,14 +39,25 @@ export function ReportButton({ slug }: { slug: string }) {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 text-xs transition-opacity hover:opacity-100"
-        style={{ color: "var(--text-muted)", opacity: 0.7 }}
-      >
-        <Flag size={12} /> Поскаржитись
-      </button>
+      {isMistake ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="te-pressable inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold"
+          style={{ borderRadius: "999px", color: "var(--orange)" }}
+        >
+          <PencilLine size={15} /> Знайшли помилку в акордах чи тексті?
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex items-center gap-1.5 text-xs transition-opacity hover:opacity-100"
+          style={{ color: "var(--text-muted)", opacity: 0.7 }}
+        >
+          <Flag size={12} /> Поскаржитись
+        </button>
+      )}
 
       {mounted && open && createPortal(
         <div
@@ -71,7 +85,7 @@ export function ReportButton({ slug }: { slug: string }) {
             {result?.ok && !acked ? (
               <div className="text-center py-6 space-y-3">
                 <CheckCircle2 size={36} style={{ color: "var(--orange)", margin: "0 auto" }} />
-                <h3 className="text-base font-bold" style={{ color: "var(--text)" }}>Дякуємо за скаргу</h3>
+                <h3 className="text-base font-bold" style={{ color: "var(--text)" }}>{isMistake ? "Дякуємо, що підказали" : "Дякуємо за скаргу"}</h3>
                 <p className="text-sm" style={{ color: "var(--text-muted)" }}>
                   Ми розглянемо її якнайшвидше.
                 </p>
@@ -81,7 +95,7 @@ export function ReportButton({ slug }: { slug: string }) {
               </div>
             ) : (
               <form action={formAction} onSubmit={() => setAcked(false)} className="space-y-4">
-                <h3 className="text-base font-bold pr-8" style={{ color: "var(--text)" }}>Поскаржитись на пісню</h3>
+                <h3 className="text-base font-bold pr-8" style={{ color: "var(--text)" }}>{isMistake ? "Знайшли помилку?" : "Поскаржитись на пісню"}</h3>
                 <input type="hidden" name="slug" value={slug} />
 
                 <div className="space-y-2">
@@ -89,7 +103,7 @@ export function ReportButton({ slug }: { slug: string }) {
                   <div className="space-y-1.5">
                     {REASONS.map((r, i) => (
                       <label key={r.value} className="flex items-center gap-2.5 text-sm cursor-pointer" style={{ color: "var(--text)" }}>
-                        <input type="radio" name="reason" value={r.value} defaultChecked={i === 0} className="accent-orange-500" />
+                        <input type="radio" name="reason" value={r.value} defaultChecked={isMistake ? r.value === "wrong" : i === 0} className="accent-orange-500" />
                         {r.label}
                       </label>
                     ))}
@@ -101,7 +115,7 @@ export function ReportButton({ slug }: { slug: string }) {
                     name="details"
                     rows={3}
                     maxLength={1000}
-                    placeholder="Деталі (необовʼязково)"
+                    placeholder={isMistake ? "Що саме не так: рядок, акорд, куплет" : "Деталі (необовʼязково)"}
                     className="w-full bg-transparent outline-none text-sm resize-y"
                     style={{ color: "var(--text)" }}
                   />
