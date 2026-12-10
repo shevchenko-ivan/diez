@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { simplifyChord, simplifySong } from "../lib/simplify-chords";
 import { isNoBarreSong } from "../lib/barre";
 import dynamic from "next/dynamic";
 import { Song, SongSection } from "@/features/song/types";
@@ -231,7 +232,7 @@ function wrapLine(
 // ─── SongViewer ───────────────────────────────────────────────────────────────
 
 export function SongViewer({
-  song,
+  song: sourceSong,
   editHref,
   editSlot,
   initialTranspose = 0,
@@ -254,6 +255,14 @@ export function SongViewer({
    *  «Для початківців»). Arrives after mount, like `initialTranspose`. */
   autoBeginner?: boolean;
 }) {
+  // «Простіші акорди»: Am7 → Am, Cmaj7 → C (see simplify-chords.ts). Every
+  // chord the page shows comes from `song`, so swapping it here covers the
+  // lyrics, the diagrams and copying.
+  const [simpleChords, setSimpleChords] = useState(false);
+  const song = useMemo(
+    () => (simpleChords ? simplifySong(sourceSong) : sourceSong),
+    [sourceSong, simpleChords],
+  );
   const [transpose, setTranspose] = useState(initialTranspose);
   // Header save button stores this value into playlist_songs.transpose.
   usePublishTranspose(transpose);
@@ -717,6 +726,37 @@ export function SongViewer({
     </button>
   );
 
+  // Only offered when it would change something.
+  const canSimplify = sourceSong.chords.some((c) => simplifyChord(c) !== c);
+  const toggleSimple = () => {
+    trigger("light");
+    setSimpleChords((v) => !v);
+  };
+  const simpleButton = canSimplify ? (
+    <button
+      type="button"
+      onClick={toggleSimple}
+      className="w-full te-surface px-3 py-2 flex items-center justify-between gap-2 transition-colors"
+      style={{
+        borderRadius: "1rem",
+        background: simpleChords ? "rgba(255,136,0,0.12)" : undefined,
+      }}
+    >
+      <div className="min-w-0 text-left">
+        <div
+          className="text-[13px] font-bold leading-tight"
+          style={{ color: simpleChords ? "var(--orange)" : "var(--text)" }}
+        >
+          Простіші акорди
+        </div>
+        <div className="text-[11px] leading-tight mt-0.5" style={{ color: "var(--text-muted)" }}>
+          Am7 → Am, Cmaj7 → C
+        </div>
+      </div>
+      <ToggleKnob active={simpleChords} />
+    </button>
+  ) : null;
+
   return (
     <div className="relative">
       {/* ── 3-column grid (desktop) ───────────────────────────────────────── */}
@@ -732,6 +772,7 @@ export function SongViewer({
           style={{ maxHeight: "calc(100vh - 3rem)" }}
         >
           {beginnerButton}
+          {simpleButton}
 
           {/* Transpose */}
           <ControlBlock label="Транспонування">
@@ -906,6 +947,26 @@ export function SongViewer({
                   </span>
                   <ToggleKnob active={beginnerMode} />
                 </button>
+                {canSimplify && (
+                  <button
+                    type="button"
+                    onClick={toggleSimple}
+                    className="mb-3 w-full flex items-center gap-2 px-3 py-2 transition-colors"
+                    style={{
+                      borderRadius: "0.75rem",
+                      background: simpleChords ? "rgba(255,136,0,0.10)" : "transparent",
+                      border: "1px solid var(--border, rgba(0,0,0,0.06))",
+                    }}
+                  >
+                    <span
+                      className="text-[12px] font-bold flex-1 text-left"
+                      style={{ color: simpleChords ? "var(--orange)" : "var(--text)" }}
+                    >
+                      Простіші акорди
+                    </span>
+                    <ToggleKnob active={simpleChords} />
+                  </button>
+                )}
                 {/* Transpose */}
                 <div
                   className="mb-3 flex items-center justify-between gap-3 px-3 py-2"
