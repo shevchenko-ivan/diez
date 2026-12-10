@@ -36,6 +36,17 @@ export function ReportButton({ slug, mode = "complaint" }: { slug: string; mode?
     if (open) document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = ""; };
   }, [open]);
+  // Escape closes the modal like a click on the backdrop.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (result?.ok) setAcked(true);
+      setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, result]);
 
   return (
     <>
