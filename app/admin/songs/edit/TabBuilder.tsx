@@ -1,0 +1,374 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Grid3x3, Play, Square, X } from "lucide-react";
+import {
+  STRING_NAMES,
+  asciiToGrid,
+  cellKey,
+  findTabBlock,
+  gridToAscii,
+  stepsPerBar,
+  type TabGrid,
+} from "@/features/song/lib/tab-grid";
+
+// Open strings, high e first (the order rows are drawn in).
+const OPEN_HZ = [329.63, 246.94, 196.0, 146.83, 110.0, 82.41];
+// Common shapes, high e first; "x" = not played.
+const SHAPES: Record<string, (number | "x")[]> = {
+  Am: [0, 1, 2, 2, 0, "x"], C: [0, 1, 0, 2, 3, "x"], D: [2, 3, 2, 0, "x", "x"], Dm: [1, 3, 2, 0, "x", "x"],
+  E: [0, 0, 1, 2, 2, 0], Em: [0, 0, 0, 2, 2, 0], G: [3, 0, 0, 0, 2, 3], A: [0, 2, 2, 2, 0, "x"],
+  F: [1, 1, 2, 3, 3, 1], H7: [2, 0, 2, 1, 2, "x"],
+};
+const TECHNIQUES = [
+  { t: "h", title: "Хамер-он" }, { t: "p", title: "Пул-оф" }, { t: "/", title: "Слайд вгору" },
+  { t: "\\", title: "Слайд вниз" }, { t: "b", title: "Підтяжка" }, { t: "~", title: "Вібрато" },
+];
+const EMPTY: TabGrid = { beats: 4, step: 2, bars: 4, notes: {} };
+
+/** Karplus–Strong pluck: a short noise burst through a decaying delay line. */
+function pluck(ac: AudioContext, hz: number, at: number) {
+  const sr = ac.sampleRate;
+  const len = Math.floor(sr * 1.5);
+  const buf = ac.createBuffer(1, len, sr);
+  const d = buf.getChannelData(0);
+  const n = Math.max(2, Math.round(sr / hz));
+  const ring = new Float32Array(n);
+  for (let i = 0; i < n; i++) ring[i] = Math.random() * 2 - 1;
+  for (let i = 0, k = 0; i < len; i++, k = (k + 1) % n) {
+    d[i] = ring[k];
+    ring[k] = 0.996 * 0.5 * (ring[k] + ring[(k + 1) % n]);
+  }
+  const src = ac.createBufferSource();
+  const gain = ac.createGain();
+  gain.gain.value = 0.35;
+  src.buffer = buf;
+  src.connect(gain).connect(ac.destination);
+  src.start(at);
+}
+
+/**
+ * «Конструктор табу» next to the song text: a grid of six strings × steps of
+ * the bar. Opens the tab block under the caret (or a blank one), and on
+ * «Вставити» writes plain ASCII tab back into the text field.
+ */
+export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsFieldName?: string }) {
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [g, setG] = useState<TabGrid>(EMPTY);
+  const [sel, setSel] = useState({ c: 0, s: 0 });
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null);
+  const [bpm, setBpm] = useState(90);
+  const [chord, setChord] = useState("Am");
+  const [playCol, setPlayCol] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const typed = useRef({ v: "", at: 0 });
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const ac = useRef<AudioContext | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setMounted(true), []);
+
+  const field = () =>
+    (btnRef.current?.form?.elements.namedItem(lyricsFieldName) as HTMLTextAreaElement | null) ?? null;
+
+  const per = stepsPerBar(g);
+  const total = per * g.bars;
+  const beatEvery = g.beats === 6 ? 3 * (g.step / 2) : g.step;
+
+  const stop = useCallback(() => {
+    if (timer.current) clearInterval(timer.current);
+    timer.current = null;
+    setPlayCol(null);
+  }, []);
+  useEffect(() => stop, [stop]);
+
+  const openBuilder = () => {
+    const ta = field();
+    const text = ta?.value ?? "";
+    const block = ta ? findTabBlock(text, ta.selectionStart) : null;
+    const parsed = block ? asciiToGrid(text.slice(block.start, block.end)) : null;
+    setG(parsed ?? EMPTY);
+    setRange(block && parsed ? block : null);
+    setSel({ c: 0, s: 0 });
+    setOpen(true);
+  };
+
+  const close = () => { stop(); setOpen(false); btnRef.current?.focus(); };
+
+  const insert = () => {
+    const ta = field();
+    if (!ta) return close();
+    const ascii = gridToAscii(g);
+    const v = ta.value;
+    let next: string;
+    let caret: number;
+    if (range) {
+      next = v.slice(0, range.start) + ascii + v.slice(range.end);
+      caret = range.start + ascii.length;
+    } else {
+      // New block on its own lines at the caret.
+      const at = ta.selectionStart ?? v.length;
+      const before = v.slice(0, at);
+      const after = v.slice(at);
+      const pre = before && !before.endsWith("\n") ? "\n" : "";
+      const post = after && !after.startsWith("\n") ? "\n" : "";
+      next = before + pre + ascii + post + after;
+      caret = (before + pre + ascii).length;
+    }
+    ta.value = next;
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    close();
+    ta.focus();
+    ta.setSelectionRange(caret, caret);
+  };
+
+  const putCell = (v: string, c = sel.c, s = sel.s) =>
+    setG((p) => {
+      const notes = { ...p.notes };
+      if (v) notes[cellKey(c, s)] = v; else delete notes[cellKey(c, s)];
+      return { ...p, notes };
+    });
+
+  const move = (c: number, s: number) => {
+    typed.current.v = "";
+    setSel({ c: Math.max(0, Math.min(total - 1, c)), s: Math.max(0, Math.min(5, s)) });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const el = gridRef.current?.querySelector<HTMLButtonElement>(`[data-c="${sel.c}"][data-s="${sel.s}"]`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [sel, open]);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const k = e.key;
+    const cur = g.notes[cellKey(sel.c, sel.s)];
+    if (k === "ArrowRight") move(sel.c + 1, sel.s);
+    else if (k === "ArrowLeft") move(sel.c - 1, sel.s);
+    else if (k === "ArrowUp") move(sel.c, sel.s - 1);
+    else if (k === "ArrowDown") move(sel.c, sel.s + 1);
+    else if (k === "Delete" || k === "Backspace") putCell("");
+    else if (k === "Escape") close();
+    else if (/^[0-9]$/.test(k)) {
+      // Two digits within 0.7 s make one fret (12); otherwise a new number.
+      const now = Date.now();
+      const t = typed.current;
+      t.v = t.v && now - t.at < 700 && Number(t.v + k) <= 24 ? t.v + k : k;
+      t.at = now;
+      putCell(t.v);
+    } else if (/^[hpb/\\~]$/.test(k) && cur && /^\d+$/.test(cur)) {
+      putCell(cur + k);
+      move(sel.c + 1, sel.s);
+    } else if (k === "x" || k === "X") putCell("x");
+    else return;
+    e.preventDefault();
+  };
+
+  const setOpt = (patch: Partial<TabGrid>) =>
+    setG((p) => {
+      const n = { ...p, ...patch };
+      const max = stepsPerBar(n) * n.bars;
+      const notes = Object.fromEntries(Object.entries(n.notes).filter(([k]) => Number(k.split(":")[0]) < max));
+      return { ...n, notes };
+    });
+
+  const strum = () =>
+    setG((p) => {
+      const notes = { ...p.notes };
+      SHAPES[chord].forEach((f, s) => {
+        if (f === "x") delete notes[cellKey(sel.c, s)]; else notes[cellKey(sel.c, s)] = String(f);
+      });
+      return { ...p, notes };
+    });
+
+  const arpeggio = () =>
+    setG((p) => {
+      const sh = SHAPES[chord];
+      const n = stepsPerBar(p);
+      const start = Math.floor(sel.c / n) * n;
+      const bass = sh[5] !== "x" ? 5 : 4;
+      const order = [bass, 2, 1, 0, 1, 2];
+      const notes = { ...p.notes };
+      for (let i = 0; i < n; i++) for (let s = 0; s < 6; s++) delete notes[cellKey(start + i, s)];
+      for (let i = 0; i < n; i++) {
+        const s = order[i % order.length];
+        if (sh[s] !== "x") notes[cellKey(start + i, s)] = String(sh[s]);
+      }
+      return { ...p, notes };
+    });
+
+  const togglePlay = () => {
+    if (timer.current) return stop();
+    try {
+      ac.current ??= new AudioContext();
+      void ac.current.resume();
+    } catch {
+      return;
+    }
+    let c = 0;
+    const tick = () => {
+      const a = ac.current!;
+      setPlayCol(c);
+      for (let s = 0; s < 6; s++) {
+        const f = parseInt(g.notes[cellKey(c, s)] ?? "", 10);
+        if (!Number.isNaN(f)) pluck(a, OPEN_HZ[s] * 2 ** (f / 12), a.currentTime + 0.02);
+      }
+      c = (c + 1) % total;
+    };
+    tick();
+    timer.current = setInterval(tick, (60 / bpm / g.step) * 1000);
+  };
+
+  const cellSize = 32;
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={openBuilder}
+        className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
+        style={{ borderRadius: "0.75rem", color: "var(--orange)" }}
+        title="Таб під курсором відкриється для правки; інакше вставиться новий"
+      >
+        <Grid3x3 size={13} /> Конструктор табу
+      </button>
+
+      {mounted && open && createPortal(
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+          style={{ background: "rgba(0,0,0,0.45)" }}
+          onClick={close}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Конструктор табу"
+            className="te-surface w-full max-w-5xl p-4 sm:p-6 relative max-h-[95vh] overflow-y-auto"
+            style={{ borderRadius: "1.5rem" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Закрити"
+              className="te-icon-btn"
+              style={{ position: "absolute", top: 14, right: 14, width: 32, height: 32, color: "var(--text-muted)" }}
+            >
+              <X size={16} />
+            </button>
+            <h3 className="text-base font-bold pr-10" style={{ color: "var(--text)" }}>
+              Конструктор табу {range ? "· правка табу з тексту" : "· новий таб"}
+            </h3>
+            <p className="text-xs mt-1 mb-3" style={{ color: "var(--text-muted)" }}>
+              Клітинка — крок такту. Клацни й набери лад цифрами; стрілки, Delete, h p / \ b ~ x.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs mb-3" style={{ color: "var(--text-muted)" }}>
+              <label className="flex items-center gap-1.5">Розмір
+                <select className="field-input py-1" value={g.beats} onChange={(e) => setOpt({ beats: Number(e.target.value) as TabGrid["beats"] })}>
+                  <option value={4}>4/4</option><option value={3}>3/4</option><option value={6}>6/8</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5">Крок
+                <select className="field-input py-1" value={g.step} onChange={(e) => setOpt({ step: Number(e.target.value) as TabGrid["step"] })}>
+                  <option value={2}>1/8</option><option value={4}>1/16</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5">Тактів
+                <input className="field-input py-1 w-16" type="number" min={1} max={32} value={g.bars}
+                  onChange={(e) => setOpt({ bars: Math.max(1, Math.min(32, Number(e.target.value) || 1)) })} />
+              </label>
+              <label className="flex items-center gap-1.5">Темп
+                <input className="field-input py-1 w-16" type="number" min={40} max={240} value={bpm}
+                  onChange={(e) => setBpm(Math.max(40, Math.min(240, Number(e.target.value) || 90)))} />
+              </label>
+              <button type="button" onClick={togglePlay} className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--orange)" }}>
+                {playCol !== null ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Програти</>}
+              </button>
+            </div>
+
+            <div ref={gridRef} className="te-inset overflow-x-auto p-3" style={{ borderRadius: "1rem" }} onKeyDown={onKey}>
+              <div className="flex font-mono text-sm font-bold" style={{ width: "max-content" }}>
+                <div className="grid mr-1.5" style={{ gridTemplateRows: `20px repeat(6, ${cellSize}px)`, color: "var(--text-muted)" }}>
+                  <div />
+                  {STRING_NAMES.map((n) => <div key={n} className="flex items-center justify-end pr-1">{n}</div>)}
+                </div>
+                {Array.from({ length: g.bars }, (_, m) => (
+                  <div key={m} className="flex" style={{ borderLeft: "2px solid var(--text-muted)", borderRight: m === g.bars - 1 ? "2px solid var(--text-muted)" : undefined }}>
+                    {Array.from({ length: per }, (_, i) => {
+                      const c = m * per + i;
+                      const beat = i % beatEvery === 0;
+                      return (
+                        <div key={c} className="grid" style={{ gridTemplateRows: `20px repeat(6, ${cellSize}px)`, width: cellSize, background: beat ? "color-mix(in srgb, var(--text) 6%, transparent)" : undefined }}>
+                          <div className="flex items-center justify-center text-[10px] font-normal" style={{ color: playCol === c ? "var(--orange)" : "var(--text-muted)" }}>
+                            {beat ? i / beatEvery + 1 : ""}
+                          </div>
+                          {STRING_NAMES.map((name, s) => {
+                            const v = g.notes[cellKey(c, s)] ?? "";
+                            const on = sel.c === c && sel.s === s;
+                            return (
+                              <button
+                                key={s}
+                                type="button"
+                                data-c={c}
+                                data-s={s}
+                                tabIndex={on ? 0 : -1}
+                                aria-label={`Такт ${m + 1}, крок ${i + 1}, струна ${name}${v ? `, лад ${v}` : ""}`}
+                                onClick={() => move(c, s)}
+                                className="relative flex items-center justify-center rounded-md"
+                                style={{ boxShadow: on ? "inset 0 0 0 2px var(--orange)" : undefined }}
+                              >
+                                <span aria-hidden className="absolute left-0 right-0 top-1/2 h-px" style={{ background: playCol === c ? "var(--orange)" : "color-mix(in srgb, var(--text) 30%, transparent)" }} />
+                                {v && <span className="relative px-0.5 rounded" style={{ background: "var(--surface)", color: "var(--text)" }}>{v}</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 mt-3 text-xs font-mono">
+              {Array.from({ length: 16 }, (_, f) => (
+                <button key={f} type="button" className="te-pressable px-2.5 py-1.5 font-bold" style={{ borderRadius: "0.6rem", color: "var(--text)", minWidth: 36 }}
+                  onClick={() => { putCell(String(f)); move(sel.c + 1, sel.s); }}>{f}</button>
+              ))}
+              {TECHNIQUES.map(({ t, title }) => (
+                <button key={t} type="button" title={title} className="te-pressable px-2.5 py-1.5 font-bold" style={{ borderRadius: "0.6rem", color: "var(--orange)", minWidth: 36 }}
+                  onClick={() => { const cur = g.notes[cellKey(sel.c, sel.s)]; if (cur && /^\d+$/.test(cur)) putCell(cur + t); }}>{t}</button>
+              ))}
+              <button type="button" title="Приглушена струна" className="te-pressable px-2.5 py-1.5 font-bold" style={{ borderRadius: "0.6rem", color: "var(--text)", minWidth: 36 }} onClick={() => putCell("x")}>x</button>
+              <button type="button" className="te-pressable px-2.5 py-1.5 font-bold" style={{ borderRadius: "0.6rem", color: "var(--text-muted)" }} onClick={() => putCell("")}>Стерти</button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mt-3 text-xs" style={{ color: "var(--text-muted)" }}>
+              Акорд:
+              <select className="field-input py-1" value={chord} onChange={(e) => setChord(e.target.value)}>
+                {Object.keys(SHAPES).map((n) => <option key={n}>{n}</option>)}
+              </select>
+              <button type="button" onClick={strum} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Удар у колонку</button>
+              <button type="button" onClick={arpeggio} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Перебір на такт</button>
+            </div>
+
+            <pre className="te-inset mt-3 p-3 text-xs overflow-x-auto" style={{ borderRadius: "1rem", color: "var(--text)" }}>{gridToAscii(g)}</pre>
+
+            <div className="flex justify-end gap-2 pt-3">
+              <button type="button" onClick={close} className="px-4 py-2.5 text-sm font-bold" style={{ color: "var(--text-muted)" }}>Скасувати</button>
+              <button type="button" onClick={insert} className="te-pill-btn px-5 py-2.5 text-sm font-bold">
+                {range ? "Замінити таб у тексті" : "Вставити в текст"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
