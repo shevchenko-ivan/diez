@@ -59,7 +59,7 @@ interface SongPageState {
 
 const SongPageContext = createContext<SongPageState | null>(null);
 
-function useSongPage(): SongPageState {
+export function useSongPage(): SongPageState {
   const ctx = useContext(SongPageContext);
   if (!ctx) throw new Error("useSongPage must be used inside <SongPageProvider>");
   return ctx;
