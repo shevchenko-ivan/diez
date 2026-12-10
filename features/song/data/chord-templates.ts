@@ -596,6 +596,13 @@ export const CHORD_DB: Record<string, ChordDef[]> = generateChordDB();
 export function transposeChord(chord: string, semitones: number): string {
   if (!chord) return chord;
   if (semitones === 0) return chord;
+  // Slash chord: move the bass note too (Am/G +2 → Bm/A), else it becomes another chord.
+  const slash = chord.match(/^(.+)\/([A-GH][#b]?)$/);
+  if (slash) {
+    const base = transposeChord(slash[1], semitones);
+    const bass = transposeChord(slash[2], semitones);
+    return `${base}/${bass}`;
+  }
   const match = chord.match(/^([A-GH][#b]?)(.*)$/);
   if (!match) return chord;
 

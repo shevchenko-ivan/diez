@@ -101,6 +101,54 @@ function bestBeginnerTranspose(chords: string[]): number {
   return best;
 }
 
+// ─── Chord row layout and copy ──────────────────────────────────────────────
+// Single-pass cluster-overlap fix: push later chords right so each gets at
+// least 1ch of breathing room.
+function placeChords(chords: { chord: string; col: number }[], transpose: number) {
+  const sorted = [...chords].sort((a, b) => a.col - b.col);
+  let lastEnd = -1;
+  return sorted.map(({ chord, col }) => {
+    const tr = transposeChord(chord, transpose);
+    const finalCol = col > lastEnd ? col : lastEnd + 1;
+    lastEnd = finalCol + tr.length;
+    return { tr, col: finalCol };
+  });
+}
+
+// The chord row as plain text, chords padded to their columns ("Am     C  G").
+function chordLineText(placed: { tr: string; col: number }[]): string {
+  let line = "";
+  for (const { tr, col } of placed) line = line.padEnd(col, " ") + tr;
+  return line;
+}
+
+// Copying the song puts chords over the lyrics with their spaces, the format
+// the song editor reads back. Without it the absolutely placed chords come out
+// glued together and the editor no longer sees them as chords.
+function copyWithChordSpacing(e: React.ClipboardEvent<HTMLDivElement>) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+  const frag = sel.getRangeAt(0).cloneContents();
+  if (!frag.querySelector("[data-copy-chords]")) return;
+  frag.querySelectorAll("[data-no-copy]").forEach((n) => n.remove());
+  frag.querySelectorAll<HTMLElement>("[data-copy-chords]").forEach((n) => {
+    n.textContent = n.dataset.copyChords ?? "";
+  });
+  frag.querySelectorAll<HTMLElement>("[data-copy-label]").forEach((n) => {
+    n.textContent = `${n.dataset.copyLabel}:`;
+    n.style.textTransform = "none";
+  });
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;left:-99999px;top:0;white-space:pre";
+  box.appendChild(frag);
+  document.body.appendChild(box);
+  const text = box.innerText.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  box.remove();
+  if (!text) return;
+  e.clipboardData.setData("text/plain", text);
+  e.preventDefault();
+}
+
 // ─── Line wrapping ──────────────────────────────────────────────────────────
 // Split a chord+lyric line into segments that fit within `charsPerRow` columns.
 // Each segment keeps its own lyric substring + chord list re-anchored to segment
@@ -158,18 +206,21 @@ function wrapLine(
     let segLyrics = line.lyrics.slice(lStart, lEnd);
     let segLyricsCol = absStart === 0 ? line.lyricsCol : Math.max(0, line.lyricsCol - absStart);
 
-    // On wrapped continuations drop a leading space to avoid phantom indent.
+    // On wrapped continuations drop a leading space to avoid phantom indent,
+    // and move the chords left by the same amount so they stay on their letters.
+    // Without the shift an inline chord ("…з акордом Bm") was cut one char early:
+    // a stray plain "B" before the orange "Bm".
+    let shift = 0;
     if (absStart > 0 && segLyrics.startsWith(" ")) {
       const trimmed = segLyrics.replace(/^ +/, "");
-      segLyricsCol += segLyrics.length - trimmed.length;
+      shift = segLyrics.length - trimmed.length;
       segLyrics = trimmed;
-      // Space absorbed into padding — keep segLyricsCol small to still anchor chords.
-      if (segLyricsCol > 0) segLyricsCol = 0;
+      segLyricsCol = 0;
     }
 
     const segChords = line.chords
       .filter((c) => c.col >= absStart && c.col < absEnd)
-      .map((c) => ({ chord: c.chord, col: c.col - absStart }));
+      .map((c) => ({ chord: c.chord, col: Math.max(0, c.col - absStart - shift) }));
 
     segments.push({ lyrics: segLyrics, lyricsCol: segLyricsCol, chords: segChords, inlineChords: line.inlineChords });
     absStart = absEnd;
@@ -952,12 +1003,14 @@ export function SongViewer({
           {/* Song sections — single unified block */}
           <div
             ref={sectionsRef}
+            onCopy={copyWithChordSpacing}
             className="-mx-4 pl-4 pr-5 overflow-x-hidden md:mx-0 md:px-4 md:py-3 md:rounded-2xl md:te-surface"
           >
             {/* Hidden probe — measures actual monospace char width at current font size */}
             <span
               ref={probeRef}
               aria-hidden
+              data-no-copy
               className="font-mono"
               style={{
                 position: "absolute",
@@ -1005,6 +1058,7 @@ export function SongViewer({
                       // opacity bumped 0.75 → 1.0 to clear WCAG AA in dark mode
                       // (10px bold needs 4.5:1; var(--text-muted) alone is enough).
                       style={{ color: "var(--text-muted)" }}
+                      data-copy-label={section.label}
                     >
                       {section.label}
                     </span>
@@ -1109,6 +1163,7 @@ export function SongViewer({
                               {isWrap && (
                                 <span
                                   aria-hidden
+                                  data-no-copy
                                   style={{
                                     position: "absolute",
                                     left: "-1.1ch",
@@ -1121,8 +1176,15 @@ export function SongViewer({
                                   ↳
                                 </span>
                               )}
-                              {hasChords && (
-                                <div style={{ position: "relative", height: `${fontSize * 1.3}px`, whiteSpace: "pre" }}>
+                              {hasChords && (() => {
+                                const placed = placeChords(seg.chords, transpose);
+                                return (
+                                <div
+                                  style={{ position: "relative", height: `${fontSize * 1.3}px`, whiteSpace: "pre" }}
+                                  // Chords sit at absolute positions, so a plain copy glues them
+                                  // together ("AmCG"). copyWithChordSpacing swaps in this line.
+                                  data-copy-chords={chordLineText(placed)}
+                                >
                                   {(() => {
                                     // Tahoma→monospace translation happens at SCRAPE time (see
                                     // the import script's renderChordLine). So the stored
@@ -1130,14 +1192,6 @@ export function SongViewer({
                                     // should sit, and render is straight absolute positioning.
                                     // Single-pass cluster-overlap fix only — push subsequent chords
                                     // right so each gets at least 1ch of breathing room.
-                                    const sorted = [...seg.chords].sort((a, b) => a.col - b.col);
-                                    let lastEnd = -1;
-                                    const placed = sorted.map(({ chord, col }) => {
-                                      const tr = transposeChord(chord, transpose);
-                                      const finalCol = col > lastEnd ? col : lastEnd + 1;
-                                      lastEnd = finalCol + tr.length;
-                                      return { tr, col: finalCol };
-                                    });
                                     // `ch` resolves against the element's OWN font. The
                                     // bold chord face has a narrower "0" than the 450
                                     // lyric face (SF Mono: ~10.76px vs ~10.94px at 16px),
@@ -1172,7 +1226,8 @@ export function SongViewer({
                                     ));
                                   })()}
                                 </div>
-                              )}
+                                );
+                              })()}
                               {hasLyrics && !inlineMode && (
                                 <div style={{ fontWeight: 450, whiteSpace: "pre" }}>
                                   {" ".repeat(seg.lyricsCol)}
@@ -1200,6 +1255,7 @@ export function SongViewer({
                                     return (
                                       <span
                                         aria-hidden
+                                        data-no-copy
                                         style={{ color: "var(--text-muted)", opacity: 0.6 }}
                                       >
                                         {". ".repeat(pairs)}
