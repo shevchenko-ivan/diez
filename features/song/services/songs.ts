@@ -109,7 +109,9 @@ function mapRow(row: Record<string, unknown>): Song {
     ? rawVariants
         .map((v) => mapVariantRow(v, primaryVariantId ?? null))
         .sort((a, b) => {
+          // Primary first, then variants checked by an expert, then by age.
           if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+          if (!!a.verifiedAt !== !!b.verifiedAt) return a.verifiedAt ? -1 : 1;
           return a.createdAt.localeCompare(b.createdAt);
         })
     : undefined;
