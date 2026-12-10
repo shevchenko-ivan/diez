@@ -19,6 +19,7 @@ import { AlbumAutocomplete } from "./AlbumAutocomplete";
 import { Suspense } from "react";
 import { SavedToast } from "@/shared/components/SavedToast";
 import { VoicingsSection } from "./VoicingsSection";
+import { TabBuilder } from "./TabBuilder";
 import type { ChordDef } from "@/features/song/components/ChordDiagram";
 import { statusLabel } from "@/features/song/components/SongStatusBadge";
 import { serializeSections } from "@/features/song/lib/serialize-sections";
@@ -447,9 +448,12 @@ export default async function EditSongPage({
 
           {/* ── Текст з акордами + один сабміт ───────────────────────── */}
           <div className="te-surface p-5 md:p-6" style={{ borderRadius: "2rem" }}>
-            <h2 className="text-lg font-bold mb-6 uppercase tracking-tighter" style={{ color: "var(--text)" }}>
-              Текст з акордами
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+              <h2 className="text-lg font-bold uppercase tracking-tighter" style={{ color: "var(--text)" }}>
+                Текст з акордами
+              </h2>
+              <TabBuilder lyricsFieldName="lyrics_with_chords" />
+            </div>
             <div className="te-inset p-4" style={{ borderRadius: "1rem" }}>
               <AutoResizeTextarea
                 key={activeVariant.id}
