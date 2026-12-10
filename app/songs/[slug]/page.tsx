@@ -48,6 +48,7 @@ import { SongCard } from "@/features/song/components/SongCard";
 import { BackButton } from "@/shared/components/BackButton";
 import { Navbar } from "@/shared/components/Navbar";
 import { ReportButton } from "@/features/song/components/ReportButton";
+import { SongComments } from "@/features/song/components/SongComments";
 import { TeButton } from "@/shared/components/TeButton";
 import { siteUrl, jsonLdScript } from "@/lib/utils";
 import { getArtistSeoByName } from "@/features/artist/services/artists";
@@ -448,6 +449,9 @@ export default async function SongPage({
         <div className="mt-3">
           <ReportButton slug={slug} />
         </div>
+
+        {/* Comments: ratings of arrangements and mistakes. Hidden until migration 038. */}
+        <SongComments slug={slug} />
 
 
         {/* ── Other songs by this artist (deferred — below the fold) ──── */}
