@@ -13,9 +13,8 @@ import {
   stepsPerBar,
   type TabGrid,
 } from "@/features/song/lib/tab-grid";
+import { playGrid } from "@/features/song/lib/tab-audio";
 
-// Open strings, high e first (the order rows are drawn in).
-const OPEN_HZ = [329.63, 246.94, 196.0, 146.83, 110.0, 82.41];
 // Common shapes, high e first; "x" = not played.
 const SHAPES: Record<string, (number | "x")[]> = {
   Am: [0, 1, 2, 2, 0, "x"], C: [0, 1, 0, 2, 3, "x"], D: [2, 3, 2, 0, "x", "x"], Dm: [1, 3, 2, 0, "x", "x"],
@@ -27,27 +26,6 @@ const TECHNIQUES = [
   { t: "\\", title: "Слайд вниз" }, { t: "b", title: "Підтяжка" }, { t: "~", title: "Вібрато" },
 ];
 const EMPTY: TabGrid = { beats: 4, step: 2, bars: 4, notes: {} };
-
-/** Karplus–Strong pluck: a short noise burst through a decaying delay line. */
-function pluck(ac: AudioContext, hz: number, at: number) {
-  const sr = ac.sampleRate;
-  const len = Math.floor(sr * 1.5);
-  const buf = ac.createBuffer(1, len, sr);
-  const d = buf.getChannelData(0);
-  const n = Math.max(2, Math.round(sr / hz));
-  const ring = new Float32Array(n);
-  for (let i = 0; i < n; i++) ring[i] = Math.random() * 2 - 1;
-  for (let i = 0, k = 0; i < len; i++, k = (k + 1) % n) {
-    d[i] = ring[k];
-    ring[k] = 0.996 * 0.5 * (ring[k] + ring[(k + 1) % n]);
-  }
-  const src = ac.createBufferSource();
-  const gain = ac.createGain();
-  gain.gain.value = 0.35;
-  src.buffer = buf;
-  src.connect(gain).connect(ac.destination);
-  src.start(at);
-}
 
 /**
  * «Конструктор табу» next to the song text: a grid of six strings × steps of
@@ -67,8 +45,9 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
   const [pasteBox, setPasteBox] = useState(false);
   const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | null>(null);
   const typed = useRef({ v: "", at: 0 });
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const ac = useRef<AudioContext | null>(null);
+  const stopRef = useRef<(() => void) | null>(null);
+  const bpmRef = useRef(90);
+  useEffect(() => { bpmRef.current = bpm; }, [bpm]);
   const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setMounted(true), []);
@@ -81,8 +60,8 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
   const beatEvery = g.beats === 6 ? 3 * (g.step / 2) : g.step;
 
   const stop = useCallback(() => {
-    if (timer.current) clearInterval(timer.current);
-    timer.current = null;
+    stopRef.current?.();
+    stopRef.current = null;
     setPlayCol(null);
   }, []);
   useEffect(() => stop, [stop]);
@@ -235,25 +214,8 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     });
 
   const togglePlay = () => {
-    if (timer.current) return stop();
-    try {
-      ac.current ??= new AudioContext();
-      void ac.current.resume();
-    } catch {
-      return;
-    }
-    let c = 0;
-    const tick = () => {
-      const a = ac.current!;
-      setPlayCol(c);
-      for (let s = 0; s < 6; s++) {
-        const f = parseInt(g.notes[cellKey(c, s)] ?? "", 10);
-        if (!Number.isNaN(f)) pluck(a, OPEN_HZ[s] * 2 ** (f / 12), a.currentTime + 0.02);
-      }
-      c = (c + 1) % total;
-    };
-    tick();
-    timer.current = setInterval(tick, (60 / bpm / g.step) * 1000);
+    if (stopRef.current) return stop();
+    stopRef.current = playGrid(g, () => bpmRef.current, setPlayCol, { loop: true, total });
   };
 
   const cellSize = 32;

@@ -16,6 +16,7 @@ import { useFocusMode } from "@/shared/hooks/useFocusMode";
 import { useShowTabs } from "@/shared/hooks/useShowTabs";
 import { usePublishTranspose } from "@/shared/hooks/useCurrentTranspose";
 import { TabView } from "./TabView";
+import { TabPlayer } from "./TabPlayer";
 import { TabFullscreenView } from "./TabFullscreenView";
 
 // Heavy widgets (Web Audio, mic access) — lazy-loaded, client-only.
@@ -762,7 +763,9 @@ export function SongViewer({
       {/* ── 3-column grid (desktop) ───────────────────────────────────────── */}
       <div
         className={focusMode ? "lg:mx-auto lg:max-w-3xl" : "lg:grid lg:gap-5"}
-        style={focusMode ? undefined : { gridTemplateColumns: hasChords ? "280px 1fr 260px" : "1fr 260px" }}
+        // minmax(0, 1fr): a plain 1fr can't shrink below its content, so a long
+        // unwrapped tab line widened the whole page before TabView measured it.
+        style={focusMode ? undefined : { gridTemplateColumns: hasChords ? "280px minmax(0, 1fr) 260px" : "minmax(0, 1fr) 260px" }}
       >
         {/* ── LEFT: Chord diagrams + Transpose/Capo (sticky) — chord tools,
                dropped entirely for chord-less (tab-only) arrangements ───── */}
@@ -1137,6 +1140,9 @@ export function SongViewer({
                       {/* Expand to the dedicated fullscreen tab viewer (all song
                           tabs, zoomable). Sits outside the scroll area so it
                           doesn't drift with horizontal scroll. */}
+                      <div className="absolute top-1.5 z-10" style={{ right: 40 }}>
+                        <TabPlayer tab={section.tab} />
+                      </div>
                       <button
                         type="button"
                         onClick={() => setTabsFsOpen(true)}
