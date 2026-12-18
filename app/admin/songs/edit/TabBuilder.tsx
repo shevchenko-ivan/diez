@@ -44,6 +44,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
   const [playCol, setPlayCol] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
   const [pasteBox, setPasteBox] = useState(false);
+  const [openStart, setOpenStart] = useState<number | null>(null);
   const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | null>(null);
   const typed = useRef({ v: "", at: 0 });
   const stopRef = useRef<(() => void) | null>(null);
@@ -73,6 +74,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     const block = ta ? findTabBlock(text, ta.selectionStart) : null;
     const parsed = block ? asciiToGrid(text.slice(block.start, block.end)) : null;
     setG(parsed ?? EMPTY);
+    setOpenStart(null);
     // A «♩=75» line right above the block is this tab's tempo: read it, and
     // take it into the range so «Замінити» rewrites it with the new tempo.
     let r = block && parsed ? block : null;
@@ -101,6 +103,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     }
     stop();
     setG(r.grid);
+    setOpenStart(null);
     setSel({ c: 0, s: 0 });
     setPasteBox(false);
     const names = r.strings.map((i) => STRING_NAMES[i]).join(" ");
@@ -194,7 +197,8 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     e.preventDefault();
   };
 
-  const setOpt = (patch: Partial<TabGrid>) =>
+  const setOpt = (patch: Partial<TabGrid>) => {
+    if (patch.bars !== undefined && openStart !== null && openStart >= patch.bars) setOpenStart(null);
     setG((p) => {
       const n = { ...p, ...patch };
       const max = stepsPerBar(n) * n.bars;
@@ -202,27 +206,33 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
       const repeats = (n.repeats ?? []).filter((r) => r[1] < n.bars);
       return { ...n, notes, repeats };
     });
+  };
 
-  // «|:» / «:|» on the selected bar: flags per bar, paired into ranges.
+  // Repeats. «|:» marks a pending start (openStart), «:|» on the same or a later
+  // bar closes the loop and replaces any it overlaps. A lit button is a toggle:
+  // pressing it again removes that loop (or cancels the pending start).
   const selBar = Math.floor(sel.c / per);
-  const repStart = (m: number) => (g.repeats ?? []).some((r) => r[0] === m);
-  const repEnd = (m: number) => (g.repeats ?? []).some((r) => r[1] === m);
-  const toggleRepeat = (which: "start" | "end") =>
-    setG((p) => {
-      const starts = Array.from({ length: p.bars }, (_, m) => (p.repeats ?? []).some((r) => r[0] === m));
-      const ends = Array.from({ length: p.bars }, (_, m) => (p.repeats ?? []).some((r) => r[1] === m));
-      const m = Math.floor(sel.c / stepsPerBar(p));
-      if (which === "start") starts[m] = !starts[m]; else ends[m] = !ends[m];
-      const repeats: [number, number][] = [];
-      let open = 0;
-      for (let i = 0; i < p.bars; i++) {
-        if (starts[i]) open = i;
-        if (ends[i]) { repeats.push([open, i]); open = i + 1; }
-      }
-      // A lone «|:» with no end yet is kept as a range up to itself until closed.
-      for (let i = 0; i < p.bars; i++) if (starts[i] && !repeats.some((r) => r[0] === i)) repeats.push([i, i]);
-      return { ...p, repeats };
-    });
+  const loops = g.repeats ?? [];
+  const repStart = (m: number) => openStart === m || loops.some((r) => r[0] === m);
+  const repEnd = (m: number) => loops.some((r) => r[1] === m);
+  const canEnd = openStart !== null ? selBar >= openStart : repEnd(selBar);
+  const removeLoop = (at: 0 | 1, bar: number) =>
+    setG((p) => ({ ...p, repeats: (p.repeats ?? []).filter((r) => r[at] !== bar) }));
+  const toggleStart = () => {
+    if (openStart === selBar) setOpenStart(null);
+    else if (loops.some((r) => r[0] === selBar)) removeLoop(0, selBar);
+    else setOpenStart(selBar);
+  };
+  const toggleEnd = () => {
+    if (openStart === null) return removeLoop(1, selBar);
+    if (selBar < openStart) return;
+    const range: [number, number] = [openStart, selBar];
+    setG((p) => ({
+      ...p,
+      repeats: [...(p.repeats ?? []).filter((r) => r[1] < range[0] || r[0] > range[1]), range].sort((x, y) => x[0] - y[0]),
+    }));
+    setOpenStart(null);
+  };
 
   const strum = () =>
     setG((p) => {
@@ -319,7 +329,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
                   onChange={(e) => setBpm(Math.max(40, Math.min(240, Number(e.target.value) || 90)))} />
               </label>
               <button type="button" onClick={togglePlay} className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--orange)" }}>
-                {playCol !== null ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Програти</>}
+                {playCol !== null ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Відтворити</>}
               </button>
               <button type="button" onClick={() => void pasteFromClipboard()} title="Таб у текстовому вигляді з будь-якого джерела; можна й не всі струни, якщо вони підписані" className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>
                 <ClipboardPaste size={12} /> Вставити з буфера
@@ -407,9 +417,22 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
               </select>
               <button type="button" onClick={strum} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Удар у колонку</button>
               <button type="button" onClick={arpeggio} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Перебір на такт</button>
-              <span className="ml-2">Повтор ×2, такт {selBar + 1}:</span>
-              <button type="button" onClick={() => toggleRepeat("start")} aria-pressed={repStart(selBar)} title="Початок повтору перед цим тактом" className="te-pressable px-3 py-1.5 font-bold font-mono" style={{ borderRadius: "0.75rem", color: repStart(selBar) ? "var(--orange)" : "var(--text)" }}>|: початок</button>
-              <button type="button" onClick={() => toggleRepeat("end")} aria-pressed={repEnd(selBar)} title="Кінець повтору після цього такту" className="te-pressable px-3 py-1.5 font-bold font-mono" style={{ borderRadius: "0.75rem", color: repEnd(selBar) ? "var(--orange)" : "var(--text)" }}>кінець :|</button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mt-3 text-xs" style={{ color: "var(--text-muted)" }}>
+              Повтор ×2, такт {selBar + 1}:
+              <button type="button" onClick={toggleStart} aria-pressed={repStart(selBar)} title={repStart(selBar) ? "Прибрати цей повтор" : "Початок повтору перед цим тактом"} className="te-pressable px-3 py-1.5 font-bold font-mono" style={{ borderRadius: "0.75rem", color: repStart(selBar) ? "var(--orange)" : "var(--text)" }}>|: початок</button>
+              <button type="button" onClick={toggleEnd} disabled={!canEnd} aria-pressed={repEnd(selBar)} title={openStart === null && repEnd(selBar) ? "Прибрати цей повтор" : "Кінець повтору після цього такту"} className="te-pressable px-3 py-1.5 font-bold font-mono disabled:opacity-40" style={{ borderRadius: "0.75rem", color: repEnd(selBar) ? "var(--orange)" : "var(--text)" }}>кінець :|</button>
+              {loops.map(([a, b]) => (
+                <button key={a} type="button" onClick={() => removeLoop(0, a)} title="Прибрати цей повтор" aria-label={`Прибрати повтор: такти ${a + 1}–${b + 1}`} className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--orange)" }}>
+                  {a === b ? `Такт ${a + 1}` : `Такти ${a + 1}–${b + 1}`} <X size={12} />
+                </button>
+              ))}
+              <span role="status">
+                {openStart !== null
+                  ? `Початок — такт ${openStart + 1}. Обери останній такт і натисни «кінець :|».`
+                  : loops.length === 0 ? "Обери перший такт і натисни «|: початок»." : ""}
+              </span>
             </div>
 
             <pre className="te-inset mt-3 p-3 text-xs overflow-x-auto" style={{ borderRadius: "1rem", color: "var(--text)" }}>{gridToAscii(g)}</pre>

@@ -41,24 +41,25 @@ export function TabSection({ tab, fontSize, onFullscreen }: { tab: string; fontS
   return (
     <div className="mb-3">
       <div className="relative">
-        <div className="absolute top-1.5 z-10" style={{ right: 40 }}>
+        {/* Phones: a row above the tab, so the controls don't cover its first notes. */}
+        <div className="flex justify-end gap-1.5 mb-1.5 sm:mb-0 sm:absolute sm:top-1.5 sm:right-1.5 sm:z-10">
           <TabPlayer tab={tab} onStep={onStep} />
+          <button
+            type="button"
+            onClick={onFullscreen}
+            aria-label="Таби на весь екран"
+            className="inline-flex items-center justify-center rounded-lg te-pressable"
+            style={{
+              width: 28,
+              height: 28,
+              background: "var(--surface)",
+              border: "1px solid var(--border, rgba(0,0,0,0.1))",
+              color: "var(--text-muted)",
+            }}
+          >
+            <Maximize2 size={14} />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onFullscreen}
-          aria-label="Таби на весь екран"
-          className="absolute top-1.5 right-1.5 z-10 inline-flex items-center justify-center rounded-lg te-pressable"
-          style={{
-            width: 28,
-            height: 28,
-            background: "var(--surface)",
-            border: "1px solid var(--border, rgba(0,0,0,0.1))",
-            color: "var(--text-muted)",
-          }}
-        >
-          <Maximize2 size={14} />
-        </button>
         <div
           ref={innerRef}
           className="te-inset rounded-xl overflow-x-auto scrollbar-none"
