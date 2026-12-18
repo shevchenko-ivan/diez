@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Grid3x3, Play, Square, X } from "lucide-react";
+import { ClipboardPaste, Grid3x3, Play, Square, X } from "lucide-react";
 import {
   STRING_NAMES,
   asciiToGrid,
   cellKey,
   findTabBlock,
   gridToAscii,
+  parseTabText,
   stepsPerBar,
   type TabGrid,
 } from "@/features/song/lib/tab-grid";
@@ -63,6 +64,8 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
   const [chord, setChord] = useState("Am");
   const [playCol, setPlayCol] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [pasteBox, setPasteBox] = useState(false);
+  const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | null>(null);
   const typed = useRef({ v: "", at: 0 });
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const ac = useRef<AudioContext | null>(null);
@@ -92,7 +95,38 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     setG(parsed ?? EMPTY);
     setRange(block && parsed ? block : null);
     setSel({ c: 0, s: 0 });
+    setPasteBox(false);
+    setPasteNote(null);
     setOpen(true);
+  };
+
+  /** Lay a text tab (copied from any source) onto the grid. */
+  const applyText = (text: string) => {
+    const r = parseTabText(text, { beats: g.beats });
+    if (!r) {
+      setPasteNote({ ok: false, text: "Не знайшов табу в тексті. Потрібні рядки на кшталт «e|--0--3--|» або «G|--2--|»." });
+      return false;
+    }
+    stop();
+    setG(r.grid);
+    setSel({ c: 0, s: 0 });
+    setPasteBox(false);
+    const names = r.strings.map((i) => STRING_NAMES[i]).join(" ");
+    setPasteNote({
+      ok: true,
+      text: `Розкладено: струни ${names} · тактів ${r.grid.bars} · крок 1/${r.grid.step * 4}${r.cut ? " · обрізано до 64 тактів" : ""}. Перевір ритм: у текстовому табі тривалостей немає.`,
+    });
+    return true;
+  };
+
+  const pasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) { applyText(text); return; }
+    } catch {
+      // No clipboard permission (Safari, Firefox): fall back to a paste box.
+    }
+    setPasteBox(true);
   };
 
   const close = () => { stop(); setOpen(false); btnRef.current?.focus(); };
@@ -264,7 +298,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
               Конструктор табу {range ? "· правка табу з тексту" : "· новий таб"}
             </h3>
             <p className="text-xs mt-1 mb-3" style={{ color: "var(--text-muted)" }}>
-              Клітинка — крок такту. Клацни й набери лад цифрами; стрілки, Delete, h p / \ b ~ x.
+              Клітинка — крок такту. Клацни й набери лад цифрами; стрілки, Delete, h p / \ b ~ x. Таб з іншого сайту — «Вставити з буфера» або Cmd/Ctrl+V на сітці.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 text-xs mb-3" style={{ color: "var(--text-muted)" }}>
@@ -279,8 +313,8 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
                 </select>
               </label>
               <label className="flex items-center gap-1.5">Тактів
-                <input className="field-input py-1 w-16" type="number" min={1} max={32} value={g.bars}
-                  onChange={(e) => setOpt({ bars: Math.max(1, Math.min(32, Number(e.target.value) || 1)) })} />
+                <input className="field-input py-1 w-16" type="number" min={1} max={64} value={g.bars}
+                  onChange={(e) => setOpt({ bars: Math.max(1, Math.min(64, Number(e.target.value) || 1)) })} />
               </label>
               <label className="flex items-center gap-1.5">Темп
                 <input className="field-input py-1 w-16" type="number" min={40} max={240} value={bpm}
@@ -289,9 +323,26 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
               <button type="button" onClick={togglePlay} className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--orange)" }}>
                 {playCol !== null ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Програти</>}
               </button>
+              <button type="button" onClick={() => void pasteFromClipboard()} title="Таб у текстовому вигляді з будь-якого джерела; можна й не всі струни, якщо вони підписані" className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>
+                <ClipboardPaste size={12} /> Вставити з буфера
+              </button>
             </div>
 
-            <div ref={gridRef} className="te-inset overflow-x-auto p-3" style={{ borderRadius: "1rem" }} onKeyDown={onKey}>
+            {pasteBox && (
+              <textarea
+                autoFocus
+                rows={6}
+                className="field-input w-full font-mono text-xs mb-3"
+                placeholder={"Встав сюди таб (Cmd/Ctrl+V), наприклад:\nG|-----0-----0---|\nD|---2-----2-----|\nA|-0-----0-------|"}
+                onPaste={(e) => { e.stopPropagation(); const t = e.clipboardData.getData("text"); if (t && applyText(t)) e.preventDefault(); }}
+              />
+            )}
+            {pasteNote && (
+              <p className="text-xs mb-3" role="status" style={{ color: pasteNote.ok ? "var(--text-muted)" : "var(--orange)" }}>{pasteNote.text}</p>
+            )}
+
+            <div ref={gridRef} className="te-inset overflow-x-auto p-3" style={{ borderRadius: "1rem" }} onKeyDown={onKey}
+              onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); applyText(t); } }}>
               <div className="flex font-mono text-sm font-bold" style={{ width: "max-content" }}>
                 <div className="grid mr-1.5" style={{ gridTemplateRows: `20px repeat(6, ${cellSize}px)`, color: "var(--text-muted)" }}>
                   <div />
