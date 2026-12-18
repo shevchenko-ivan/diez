@@ -2,21 +2,25 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Play, Plus, Square } from "lucide-react";
-import { parseTabText, stepsPerBar } from "@/features/song/lib/tab-grid";
+import { parseTabText, stepsPerBar, tabTempo } from "@/features/song/lib/tab-grid";
 import { playGrid } from "@/features/song/lib/tab-audio";
+import type { TabCursor } from "./TabView";
 
 /**
  * «Програти» over a tab block on the song page: synth playback of the ASCII
  * tab (same sound as the admin tab builder) with a tempo control. Rhythm is
  * each note's place in the bar, so tabs made in the builder play exactly.
+ * Tempo starts at the «♩=75» line saved above the tab, else 80.
  */
-export function TabPlayer({ tab }: { tab: string }) {
+export function TabPlayer({ tab, onStep }: { tab: string; onStep?: (c: TabCursor | null) => void }) {
   const grid = useMemo(() => parseTabText(tab)?.grid ?? null, [tab]);
-  const [bpm, setBpm] = useState(80);
+  const [bpm, setBpm] = useState(() => tabTempo(tab) ?? 80);
   const [col, setCol] = useState<number | null>(null);
   const bpmRef = useRef(bpm);
   const stopRef = useRef<(() => void) | null>(null);
+  const onStepRef = useRef(onStep);
   useEffect(() => { bpmRef.current = bpm; }, [bpm]);
+  useEffect(() => { onStepRef.current = onStep; }, [onStep]);
   useEffect(() => () => stopRef.current?.(), []);
 
   if (!grid || !Object.keys(grid.notes).length) return null;
@@ -24,15 +28,19 @@ export function TabPlayer({ tab }: { tab: string }) {
   const total = per * grid.bars;
   const playing = col !== null;
 
+  const report = (c: number | null) => {
+    setCol(c);
+    onStepRef.current?.(c === null ? null : { bar: Math.floor(c / per), step: c % per, per });
+  };
   const toggle = () => {
     if (stopRef.current) {
       stopRef.current();
       stopRef.current = null;
-      setCol(null);
+      report(null);
       return;
     }
     stopRef.current = playGrid(grid, () => bpmRef.current, (c) => {
-      setCol(c);
+      report(c);
       if (c === null) stopRef.current = null;
     }, { total });
   };

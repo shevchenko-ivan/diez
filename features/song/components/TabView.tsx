@@ -120,6 +120,7 @@ function parseTabBlock(block: string): { label: string | null; chords: string[] 
   const lines: ParsedLine[] = [];
 
   for (const row of rows) {
+    if (row.charCodeAt(0) === 2) continue; // tempo for the tab player
     if (row.charCodeAt(0) === 1) {
       // -prefixed chord header from the parser — chords for this block.
       chords = row.slice(1).trim().split(/\s+/).filter(Boolean);
@@ -267,6 +268,55 @@ function systemSize(names: string[]): number {
   return n; // single system — no internal boundaries
 }
 
+/** Bars of one system: content column ranges between bar lines. */
+function systemBars(sysLines: ParsedLine[]): [number, number][] {
+  const sample = sysLines.reduce((a, l) => (l.content.length > a.length ? l.content : a), "");
+  const out: [number, number][] = [];
+  let s = 0;
+  for (let i = 0; i <= sample.length; i++) {
+    if (i === sample.length || sample[i] === "|") {
+      if (i > s) out.push([s, i]);
+      s = i + 1;
+    }
+  }
+  return out;
+}
+
+/** Column of step `step` (of `per`) inside bar [a, b): exact for the tab
+ *  builder's own layout (empty step «--», note step = note + «-»), else by
+ *  proportion. */
+function stepColumn(sysLines: ParsedLine[], [a, b]: [number, number], step: number, per: number): number {
+  const segs = sysLines.map((l) => l.content.slice(a, b));
+  const starts: number[] = [];
+  let pos = 0;
+  while (pos < b - a) {
+    starts.push(pos);
+    let w = 0;
+    for (const seg of segs) {
+      const m = /^(?:[0-9]+[hpb/\\~r]?|x)/.exec(seg.slice(pos));
+      if (m) w = Math.max(w, m[0].length);
+    }
+    pos += Math.max(w, 1) + 1;
+  }
+  if (starts.length === per) return a + starts[step];
+  // Other tabs: by proportion, snapped onto a note column a cell away.
+  const c = Math.min(b - a - 1, Math.round((step / per) * (b - a)));
+  for (const d of [0, 1, -1]) {
+    if (segs.some((seg) => /[0-9x]/.test(seg[c + d] ?? "") && !/[0-9]/.test(seg[c + d - 1] ?? ""))) return a + c + d;
+  }
+  return a + c;
+}
+
+function barsIn(lines: ParsedLine[]): number {
+  if (!lines.length) return 0;
+  const sz = systemSize(lines.map((l) => l.name));
+  let n = 0;
+  for (let i = 0; i < lines.length; i += sz) n += systemBars(lines.slice(i, i + sz)).length;
+  return n;
+}
+
+export interface TabCursor { bar: number; step: number; per: number }
+
 // One tab block (label + optional chord row + string rows). Measures its own
 // available width and, on a narrow screen, wraps each system onto new lines at
 // bar boundaries so a wide tab fits without sideways scrolling. On a wide
@@ -277,15 +327,22 @@ function TabBlock({
   lines,
   fontSize,
   rowH,
+  barOffset = 0,
+  cursor = null,
 }: {
   label: string | null;
   chords: string[] | null;
   lines: ParsedLine[];
   fontSize: number;
   rowH: number;
+  /** Bars in the blocks above — the cursor's bar counts across blocks. */
+  barOffset?: number;
+  cursor?: TabCursor | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const activeRef = useRef<HTMLDivElement>(null);
   const [maxCols, setMaxCols] = useState<number | null>(null);
+  const [charW, setCharW] = useState(0);
   const nameLen = lines[0]?.name.length ?? 1;
   // Bare (label-less) lines render no label and no nut — zero left padding.
   const padCols = lines[0]?.name ? nameLen + 1 : 0;
@@ -305,6 +362,7 @@ function TabBlock({
       if (charW > 0 && w > 0) {
         // Subtract the label + nut columns; leave 1 cell of slack.
         setMaxCols(Math.max(8, Math.floor(w / charW) - padCols - 1));
+        setCharW(charW);
       }
     };
     measure();
@@ -340,6 +398,26 @@ function TabBlock({
     const repeat = reps.length > 0 && reps.every((v) => v === reps[0]) ? reps[0] : undefined;
     return { sysIndex: si, sysLines, ranges, repeat };
   }).filter((s) => s.ranges.length > 0);
+
+  // Playback cursor: which system / content column the current step is at.
+  let cur: { sys: number; col: number; barInBlock: number } | null = null;
+  if (cursor) {
+    let n = barOffset;
+    systems.forEach((sysLines, si) => {
+      const bars = systemBars(sysLines);
+      const k = cursor.bar - n;
+      if (!cur && k >= 0 && k < bars.length) {
+        cur = { sys: si, col: stepColumn(sysLines, bars[k], cursor.step, cursor.per), barInBlock: cursor.bar - barOffset };
+      }
+      n += bars.length;
+    });
+  }
+  const curNow = cur as { sys: number; col: number; barInBlock: number } | null;
+  const activeKey = curNow ? `${curNow.sys}` : "";
+  useEffect(() => {
+    // Follow the cursor down the page, one wrapped line at a time.
+    activeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [activeKey]);
 
   return (
     <div>
@@ -378,8 +456,29 @@ function TabBlock({
             {ranges.map(([start, end], ri) => {
               const chordRow =
                 sysIndex === 0 && positions ? buildChordRowSlice(positions, start, end, padCols) : "";
+              const here = curNow && curNow.sys === sysIndex && curNow.col >= start && curNow.col < end;
+              // Chord of the bar being played, lit while the cursor is in it.
+              const litChord = curNow && sysIndex === 0 && positions ? positions[curNow.barInBlock]?.chord : undefined;
+              let chordSeen = -1;
+              const inSlice = positions ? [...positions].filter((p) => p.col >= start && p.col < end).sort((x, y) => x.col - y.col) : [];
               return (
-                <div key={ri} style={{ marginTop: ri === 0 ? 0 : Math.round(rowH * 0.8) }}>
+                <div key={ri} ref={here ? activeRef : undefined} style={{ marginTop: ri === 0 ? 0 : Math.round(rowH * 0.8), position: "relative" }}>
+                  {here && charW > 0 && (
+                    <div
+                      aria-hidden
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        bottom: 0,
+                        left: (padCols + curNow!.col - start) * charW - 1,
+                        width: charW + 2,
+                        borderRadius: 3,
+                        background: "color-mix(in srgb, var(--orange) 22%, transparent)",
+                        boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--orange) 70%, transparent)",
+                        pointerEvents: "none",
+                      }}
+                    />
+                  )}
                   {sysIndex === 0 && positions && (
                     // Row stays at the tab's 400 weight so the padding spaces
                     // are exactly one tab cell wide; only chord names are bold.
@@ -387,9 +486,16 @@ function TabBlock({
                     // left of its notes toward the end of the line.
                     <div style={{ whiteSpace: "pre", lineHeight: `${rowH}px`, color: "var(--orange)" }}>
                       {chordRow
-                        ? chordRow.split(/(\S+)/).map((part, pi) =>
-                            pi % 2 === 1 ? <span key={pi} style={{ fontWeight: 700 }}>{part}</span> : part,
-                          )
+                        ? chordRow.split(/(\S+)/).map((part, pi) => {
+                            if (pi % 2 === 0) return part;
+                            chordSeen++;
+                            const lit = litChord !== undefined && inSlice[chordSeen] === positions![curNow!.barInBlock];
+                            return (
+                              <span key={pi} style={{ fontWeight: 700, ...(lit ? { background: "var(--orange)", color: "var(--surface)", borderRadius: 3 } : {}) }}>
+                                {part}
+                              </span>
+                            );
+                          })
                         : " "}
                     </div>
                   )}
@@ -409,14 +515,24 @@ function TabBlock({
 export function TabView({
   tab,
   fontSize = 12,
+  cursor = null,
 }: {
   tab: string;
   fontSize?: number;
+  /** Step being played (bar counted across the whole tab), or null. */
+  cursor?: TabCursor | null;
   /** @deprecated kept for call-site compatibility; no longer used. */
   bg?: string;
 }) {
   // A single section.tab may contain multiple blocks separated by blank lines
   const blocks = tab.split(/\n{2,}/);
+  // Bars before each block, so the cursor's bar counts across the whole tab.
+  const parsedBlocks = blocks.map((b) => parseTabBlock(b)).reduce<(ReturnType<typeof parseTabBlock> & { at: number })[]>((acc, p) => {
+    const prev = acc[acc.length - 1];
+    const at = prev ? prev.at + barsIn(prev.lines) : 0;
+    acc.push({ ...p, at });
+    return acc;
+  }, []);
   const rowH = Math.round(fontSize * 1.5);
 
   return (
@@ -433,11 +549,12 @@ export function TabView({
         gap: 18,
       }}
     >
-      {blocks.map((block, bi) => {
-        const { label, chords, lines } = parseTabBlock(block);
-        if (lines.length === 0) return null;
-        return <TabBlock key={bi} label={label} chords={chords} lines={lines} fontSize={fontSize} rowH={rowH} />;
-      })}
+      {parsedBlocks.map(({ label, chords, lines, at }, bi) =>
+        lines.length === 0 ? null : (
+          <TabBlock key={bi} label={label} chords={chords} lines={lines} fontSize={fontSize} rowH={rowH}
+            barOffset={at} cursor={cursor} />
+        ),
+      )}
     </div>
   );
 }

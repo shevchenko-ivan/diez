@@ -6,7 +6,7 @@ import { isNoBarreSong } from "../lib/barre";
 import dynamic from "next/dynamic";
 import { Song, SongSection } from "@/features/song/types";
 import { useHaptics } from "@/shared/hooks/useHaptics";
-import { Gauge, Minus, Plus, ChevronDown, AArrowDown, AArrowUp, Sparkles, Pause, Pencil, X, Maximize2 } from "lucide-react";
+import { Gauge, Minus, Plus, ChevronDown, AArrowDown, AArrowUp, Sparkles, Pause, Pencil, X } from "lucide-react";
 import { transposeChord, ChordPanel, ChordHover, useVoicings } from "./ChordDiagram";
 import { useScrollFade, buildFadeMask } from "@/shared/hooks/useScrollFade";
 import { SongPlayer } from "./SongPlayer";
@@ -15,8 +15,7 @@ import { ControlBlock } from "@/shared/components/ControlBlock";
 import { useFocusMode } from "@/shared/hooks/useFocusMode";
 import { useShowTabs } from "@/shared/hooks/useShowTabs";
 import { usePublishTranspose } from "@/shared/hooks/useCurrentTranspose";
-import { TabView } from "./TabView";
-import { TabPlayer } from "./TabPlayer";
+import { TabSection } from "./TabSection";
 import { TabFullscreenView } from "./TabFullscreenView";
 
 // Heavy widgets (Web Audio, mic access) — lazy-loaded, client-only.
@@ -1136,39 +1135,11 @@ export function SongViewer({
                   {/* Tab block — global toggle (header button) gates visibility.
                       Hidden by default; renders above the chord/lyric rows when on. */}
                   {section.tab && showTabs && (
-                    <div className="relative mb-3">
-                      {/* Expand to the dedicated fullscreen tab viewer (all song
-                          tabs, zoomable). Sits outside the scroll area so it
-                          doesn't drift with horizontal scroll. */}
-                      <div className="absolute top-1.5 z-10" style={{ right: 40 }}>
-                        <TabPlayer tab={section.tab} />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setTabsFsOpen(true)}
-                        aria-label="Таби на весь екран"
-                        className="absolute top-1.5 right-1.5 z-10 inline-flex items-center justify-center rounded-lg te-pressable"
-                        style={{
-                          width: 28,
-                          height: 28,
-                          background: "var(--surface)",
-                          border: "1px solid var(--border, rgba(0,0,0,0.1))",
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        <Maximize2 size={14} />
-                      </button>
-                      <div
-                        className="te-inset rounded-xl overflow-x-auto scrollbar-none"
-                        style={{ padding: "10px 12px", WebkitOverflowScrolling: "touch" }}
-                      >
-                        <TabView
-                          tab={section.tab}
-                          fontSize={Math.max(11, fontSize * 0.7)}
-                          bg="var(--surface)"
-                        />
-                      </div>
-                    </div>
+                    <TabSection
+                      tab={section.tab}
+                      fontSize={Math.max(11, fontSize * 0.7)}
+                      onFullscreen={() => setTabsFsOpen(true)}
+                    />
                   )}
                   {(() => {
                     // Pre-compute all segments so each line knows if the previous
