@@ -44,6 +44,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
   const [playCol, setPlayCol] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
   const [pasteBox, setPasteBox] = useState(false);
+  const [openStart, setOpenStart] = useState<number | null>(null);
   const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | null>(null);
   const typed = useRef({ v: "", at: 0 });
   const stopRef = useRef<(() => void) | null>(null);
@@ -73,6 +74,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     const block = ta ? findTabBlock(text, ta.selectionStart) : null;
     const parsed = block ? asciiToGrid(text.slice(block.start, block.end)) : null;
     setG(parsed ?? EMPTY);
+    setOpenStart(null);
     // A «♩=75» line right above the block is this tab's tempo: read it, and
     // take it into the range so «Замінити» rewrites it with the new tempo.
     let r = block && parsed ? block : null;
@@ -203,26 +205,32 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
       return { ...n, notes, repeats };
     });
 
-  // «|:» / «:|» on the selected bar: flags per bar, paired into ranges.
+  // «|:» / «:|» on the selected bar. «|:» alone just waits for its «:|»
+  // (openStart); «:|» closes the range from it, or from the bar after the
+  // previous repeat when there's no open start.
   const selBar = Math.floor(sel.c / per);
-  const repStart = (m: number) => (g.repeats ?? []).some((r) => r[0] === m);
+  const repStart = (m: number) => openStart === m || (g.repeats ?? []).some((r) => r[0] === m);
   const repEnd = (m: number) => (g.repeats ?? []).some((r) => r[1] === m);
-  const toggleRepeat = (which: "start" | "end") =>
-    setG((p) => {
-      const starts = Array.from({ length: p.bars }, (_, m) => (p.repeats ?? []).some((r) => r[0] === m));
-      const ends = Array.from({ length: p.bars }, (_, m) => (p.repeats ?? []).some((r) => r[1] === m));
-      const m = Math.floor(sel.c / stepsPerBar(p));
-      if (which === "start") starts[m] = !starts[m]; else ends[m] = !ends[m];
-      const repeats: [number, number][] = [];
-      let open = 0;
-      for (let i = 0; i < p.bars; i++) {
-        if (starts[i]) open = i;
-        if (ends[i]) { repeats.push([open, i]); open = i + 1; }
-      }
-      // A lone «|:» with no end yet is kept as a range up to itself until closed.
-      for (let i = 0; i < p.bars; i++) if (starts[i] && !repeats.some((r) => r[0] === i)) repeats.push([i, i]);
-      return { ...p, repeats };
-    });
+  const toggleRepeat = (which: "start" | "end") => {
+    const m = selBar;
+    const reps = g.repeats ?? [];
+    if (which === "start") {
+      if (reps.some((r) => r[0] === m)) setG((p) => ({ ...p, repeats: (p.repeats ?? []).filter((r) => r[0] !== m) }));
+      else setOpenStart((o) => (o === m ? null : m));
+      return;
+    }
+    if (reps.some((r) => r[1] === m)) {
+      setG((p) => ({ ...p, repeats: (p.repeats ?? []).filter((r) => r[1] !== m) }));
+      return;
+    }
+    const prevEnd = Math.max(-1, ...reps.filter((r) => r[1] < m).map((r) => r[1]));
+    const from = openStart !== null && openStart <= m ? openStart : prevEnd + 1;
+    setG((p) => ({
+      ...p,
+      repeats: [...(p.repeats ?? []).filter((r) => r[1] < from || r[0] > m), [from, m] as [number, number]].sort((x, y) => x[0] - y[0]),
+    }));
+    setOpenStart(null);
+  };
 
   const strum = () =>
     setG((p) => {
