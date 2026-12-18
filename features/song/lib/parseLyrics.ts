@@ -109,13 +109,14 @@ const HEADER_BRACKETS_RE = /^\[([^\]]+)\]\s*(?:[xх]\s*\d+\s*)?:?\s*$/;
 // technique letters like h/p/s/g in "2(3hg)"), but must contain at least one
 // dash so lyric lines never match. Trailing repeat markers like "} 8" or "] 4"
 // (the source writes "play this measure ×N" after the closing bar) are allowed so
-// riff lines carrying them still register as tab lines.
+// riff lines carrying them still register as tab lines. «:» marks repeats
+// («|:» opens, «:|» closes the repeated bars).
 const TAB_LABEL = String.raw`(?:[A-Ha-h][#b]?|[1-6])`;
 // Some sources write the label with a colon instead of the nut bar
 // ("e:--3--2--|"); those lines are accepted too and normalized to "e|" before
 // they reach the tab renderer.
 const TAB_LINE_RE = new RegExp(
-  `^${TAB_LABEL}[|:](?=[^\\n]*-)[-0-9A-Za-z()~^.\\\\/\\s|{}[\\]]+$`,
+  `^${TAB_LABEL}[|:](?=[^\\n]*-)[-0-9A-Za-z()~^.\\\\/\\s|{}[\\]:]+$`,
 );
 const COLON_LABEL_RE = new RegExp(`^(${TAB_LABEL}):`);
 // Label-less tab line — fingerpicking blocks written WITHOUT string labels:

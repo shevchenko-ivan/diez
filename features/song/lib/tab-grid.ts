@@ -13,6 +13,34 @@ export interface TabGrid {
   bars: number;
   /** "step:string" → cell text: fret ("5", "12"), fret + technique ("5h"), or "x". */
   notes: Record<string, string>;
+  /** Repeated bar ranges [first, last], played twice: «|:» … «:|» in ASCII. */
+  repeats?: [number, number][];
+}
+
+/** Bar order for playback: each repeat range played twice. */
+export function barOrder(g: Pick<TabGrid, "bars" | "repeats">): number[] {
+  const out: number[] = [];
+  const reps = [...(g.repeats ?? [])].sort((a, b) => a[0] - b[0]);
+  let m = 0;
+  while (m < g.bars) {
+    const r = reps.find((x) => x[0] === m && x[1] >= m && x[1] < g.bars);
+    if (r) {
+      for (let k = 0; k < 2; k++) for (let i = r[0]; i <= r[1]; i++) out.push(i);
+      m = r[1] + 1;
+    } else out.push(m++);
+  }
+  return out;
+}
+
+/** Repeat flags per bar from «|:» / «:|» marks. */
+function pairRepeats(starts: boolean[], ends: boolean[]): [number, number][] {
+  const out: [number, number][] = [];
+  let open = 0;
+  for (let m = 0; m < ends.length; m++) {
+    if (starts[m]) open = m;
+    if (ends[m]) { out.push([open, m]); open = m + 1; }
+  }
+  return out;
 }
 
 export const cellKey = (step: number, string: number) => `${step}:${string}`;
@@ -25,11 +53,16 @@ export function gridToAscii(g: TabGrid): string {
   const per = stepsPerBar(g);
   const total = per * g.bars;
   const lines: string[] = STRING_NAMES.map((n) => `${n}|`);
+  const reps = g.repeats ?? [];
   for (let c = 0; c < total; c++) {
+    if (c % per === 0 && reps.some((r) => r[0] === c / per)) for (let s = 0; s < 6; s++) lines[s] += ":";
     let w = 1;
     for (let s = 0; s < 6; s++) w = Math.max(w, (g.notes[cellKey(c, s)] ?? "").length);
     for (let s = 0; s < 6; s++) lines[s] += (g.notes[cellKey(c, s)] ?? "").padEnd(w, "-") + "-";
-    if ((c + 1) % per === 0) for (let s = 0; s < 6; s++) lines[s] += "|";
+    if ((c + 1) % per === 0) {
+      const end = reps.some((r) => r[1] === (c + 1) / per - 1);
+      for (let s = 0; s < 6; s++) lines[s] += end ? ":|" : "|";
+    }
   }
   return lines.join("\n");
 }
@@ -84,8 +117,13 @@ function decodeOwnAscii(bars: string[][], base?: Partial<TabGrid>): TabGrid | nu
   if (!n || n > 64 || bars.some((b) => b.length !== n)) return null;
   const notes: Record<string, string> = {};
   let per = 0;
+  const rs: boolean[] = [];
+  const re: boolean[] = [];
   for (let m = 0; m < n; m++) {
-    const segs = bars.map((b) => b[m]);
+    let segs = bars.map((b) => b[m]);
+    rs[m] = segs.every((x) => x.startsWith(":"));
+    re[m] = segs.every((x) => x.endsWith(":"));
+    segs = segs.map((x) => x.slice(rs[m] ? 1 : 0, re[m] ? x.length - 1 : x.length));
     const len = segs[0].length;
     if (segs.some((x) => x.length !== len)) return null;
     let pos = 0;
@@ -114,7 +152,8 @@ function decodeOwnAscii(bars: string[][], base?: Partial<TabGrid>): TabGrid | nu
     { beats: 4, step: 2 }, { beats: 4, step: 4 }, { beats: 3, step: 2 }, { beats: 3, step: 4 },
   ];
   const fit = opts.find((o) => stepsPerBar(o) === per);
-  return fit ? { ...fit, bars: n, notes } : null;
+  const repeats = pairRepeats(rs, re);
+  return fit ? { ...fit, bars: n, notes, ...(repeats.length ? { repeats } : {}) } : null;
 }
 
 /** The tab block (6 consecutive string lines) around a caret, as line offsets. */
@@ -158,10 +197,18 @@ export interface PasteResult {
   cut: boolean;
 }
 
-type Line = { label: string | null; body: string };
+type Line = { label: string | null; body: string; times?: number };
 
 function tabLine(raw: string): Line | null {
-  const l = raw.replace(/\t/g, "    ").trimEnd();
+  // «… x2» after the last bar: the whole line is played twice.
+  let l = raw.replace(/\t/g, "    ").trimEnd();
+  const rm = l.match(/^(.*[-|])\s+[x×хX]\s?(\d{1,2})$/);
+  if (rm) l = rm[1];
+  const line = tabLineBody(l);
+  return line && rm ? { ...line, times: Number(rm[2]) } : line;
+}
+
+function tabLineBody(l: string): Line | null {
   const m = l.match(LABELLED_RE);
   if (m && /-{2,}|[-|]\d|\d[-|]/.test(m[2]) && (m[2].match(/-/g)?.length ?? 0) >= 2) {
     return { label: m[1], body: m[2] };
@@ -243,14 +290,24 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
   // few, and its notes spread over the whole bar, not its first steps.
   type Col = { pos: number; slot: number | null; sys: number; units: number; notes: [number, string][] };
   const bars: Col[][] = [];
+  const rs: boolean[] = [];
+  const re: boolean[] = [];
   for (const [sysIdx, sys] of useful.entries()) {
+    const first = bars.length;
     const sysBars: { cols: { k: number; notes: [number, string][] }[]; len: number }[] = [];
     const split = sys.lines.map((l) =>
       l.body.replace(/^\|+/, "").replace(/\|+\s*$/, "").split(/\|+/),
     );
     const n = Math.max(...split.map((b) => b.length));
+    const sysRs: boolean[] = [];
+    const sysRe: boolean[] = [];
     for (let m = 0; m < n; m++) {
-      const segs = split.map((b) => b[m] ?? "");
+      let segs = split.map((b) => b[m] ?? "");
+      // «|:» opens and «:|» closes repeated bars; the colon becomes a dash so
+      // note columns keep their place.
+      const open = segs.some((x) => x.startsWith(":"));
+      const close = segs.some((x) => /:\s*$/.test(x));
+      segs = segs.map((x) => x.replace(/^:/, "-").replace(/:(\s*)$/, "-$1"));
       const len = Math.max(1, ...segs.map((s) => s.length));
       const at = new Map<number, [number, string][]>();
       segs.forEach((seg, i) => {
@@ -273,7 +330,11 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
         if (prev && k - prev.k <= 1 && !clash) prev.notes.push(...at.get(k)!);
         else cols.push({ k, notes: [...at.get(k)!] });
       }
-      if (cols.length || segs.some((s) => s.trim().length > 2)) sysBars.push({ cols, len });
+      if (cols.length || segs.some((s) => s.trim().length > 2)) {
+        sysBars.push({ cols, len });
+        sysRs.push(open);
+        sysRe.push(close);
+      }
     }
     // Bars usually open with a dash or two before the first beat.
     const lead = Math.min(2, ...sysBars.filter((b) => b.cols.length).map((b) => b.cols[0].k));
@@ -290,8 +351,14 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
         notes: c.notes,
       })));
     }
+    rs.push(...sysRs);
+    re.push(...sysRe);
+    if (sys.lines.some((l) => (l.times ?? 0) >= 2) && bars.length > first) {
+      rs[first] = true;
+      re[bars.length - 1] = true;
+    }
   }
-  while (bars.length > 1 && !bars[bars.length - 1].length) bars.pop();
+  while (bars.length > 1 && !bars[bars.length - 1].length && !re[bars.length - 1]) { bars.pop(); rs.pop(); re.pop(); }
 
   // 3. Grid.
   const beats = base?.beats ?? 4;
@@ -300,14 +367,18 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
   const step: 2 | 4 = bars.some((b) => need(b) > eighthsPer) ? 4 : 2;
   const per = stepsPerBar({ beats, step });
   const out: Col[][] = [];
-  for (const b of bars) {
-    if (b.length <= per) { out.push(b); continue; }
+  const outRs: boolean[] = [];
+  const outRe: boolean[] = [];
+  bars.forEach((b, bi) => {
+    if (b.length <= per) { out.push(b); outRs.push(rs[bi]); outRe.push(re[bi]); return; }
     // Too dense for one bar: even chunks of `per` notes.
     for (let i = 0; i < b.length; i += per) {
       const part = b.slice(i, i + per);
       out.push(part.map((c, j) => ({ ...c, pos: j / per, slot: j, units: per })));
+      outRs.push(i === 0 && rs[bi]);
+      outRe.push(i + per >= b.length && re[bi]);
     }
-  }
+  });
   const cut = out.length > 64;
   const g: TabGrid = { beats, step, bars: Math.max(1, Math.min(64, out.length)), notes: {} };
   out.slice(0, 64).forEach((cols, m) => {
@@ -322,6 +393,8 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
       for (const [s, v] of c.notes) g.notes[cellKey(m * per + at, s)] = v;
     });
   });
+  const repeats = pairRepeats(outRs.slice(0, g.bars), outRe.slice(0, g.bars));
+  if (repeats.length) g.repeats = repeats;
   const strings = [...new Set(useful.flatMap((s) => s.strings))].filter((s) => s >= 0 && s <= 5).sort();
   return { grid: g, strings, cut };
 }

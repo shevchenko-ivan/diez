@@ -1,6 +1,6 @@
 // Plays a TabGrid: one Karplus–Strong pluck per note, stepping through the
 // grid at the tempo. Shared by the admin tab builder and the song page.
-import { cellKey, type TabGrid } from "@/features/song/lib/tab-grid";
+import { barOrder, cellKey, stepsPerBar, type TabGrid } from "@/features/song/lib/tab-grid";
 
 /** Open strings, high e first (the grid's string order). */
 export const OPEN_HZ = [329.63, 246.94, 196.0, 146.83, 110.0, 82.41];
@@ -45,27 +45,29 @@ export function playStep(ac: AudioContext, g: TabGrid, c: number) {
   }
 }
 
-/** Steps through the grid at `bpm`, calling onStep(column) each step; at the
- *  end it loops when `loop`, otherwise stops and calls onStep(null).
- *  Returns a stop function. */
+/** Steps through the grid at `bpm` (repeated bars twice), calling
+ *  onStep(column) each step; at the end it loops when `loop`, otherwise stops
+ *  and calls onStep(null). Returns a stop function. */
 export function playGrid(
   g: TabGrid,
   bpm: () => number,
   onStep: (c: number | null) => void,
-  { loop = false, total }: { loop?: boolean; total: number },
+  { loop = false }: { loop?: boolean } = {},
 ): (() => void) | null {
   const ac = tabAudioContext();
   if (!ac) return null;
-  let c = 0;
+  const per = stepsPerBar(g);
+  const cols = barOrder(g).flatMap((m) => Array.from({ length: per }, (_, i) => m * per + i));
+  let k = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const tick = () => {
-    if (c >= total) {
+    if (k >= cols.length) {
       if (!loop) { onStep(null); timer = null; return; }
-      c = 0;
+      k = 0;
     }
-    onStep(c);
-    playStep(ac, g, c);
-    c++;
+    onStep(cols[k]);
+    playStep(ac, g, cols[k]);
+    k++;
     // Read the tempo every step so a change takes effect at once.
     timer = setTimeout(tick, (60 / bpm() / g.step) * 1000);
   };
