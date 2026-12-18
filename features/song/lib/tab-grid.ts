@@ -239,7 +239,9 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
   // slot: place in dash units when the tab keeps an even spacing (gcd of gaps).
   // sys: which system the bar came from; its unit may stand for an eighth
   // while another system's unit is a sixteenth.
-  type Col = { pos: number; slot: number | null; sys: number; notes: [number, string][] };
+  // units: how many dash units the bar spans — a sparse bar («-0---0-») has
+  // few, and its notes spread over the whole bar, not its first steps.
+  type Col = { pos: number; slot: number | null; sys: number; units: number; notes: [number, string][] };
   const bars: Col[][] = [];
   for (const [sysIdx, sys] of useful.entries()) {
     const sysBars: { cols: { k: number; notes: [number, string][] }[]; len: number }[] = [];
@@ -284,6 +286,7 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
         pos: Math.max(0, c.k - lead) / len,
         slot: unit >= 2 ? Math.round(Math.max(0, c.k - lead) / unit) : null,
         sys: sysIdx,
+        units: unit >= 2 ? Math.round(len / unit) : 0,
         notes: c.notes,
       })));
     }
@@ -295,12 +298,6 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
   const need = (b: Col[]) => Math.max(b.length, ...b.map((c) => (c.slot ?? -1) + 1));
   const eighthsPer = stepsPerBar({ beats, step: 2 });
   const step: 2 | 4 = bars.some((b) => need(b) > eighthsPer) ? 4 : 2;
-  // In sixteenths, a system whose bars all fit in eighths counted its unit as an eighth.
-  const sysNeed = new Map<number, number>();
-  for (const b of bars) for (const c of b) sysNeed.set(c.sys, Math.max(sysNeed.get(c.sys) ?? 0, need(b)));
-  if (step === 4) for (const b of bars) for (const c of b) {
-    if (c.slot !== null && (sysNeed.get(c.sys) ?? 0) <= eighthsPer) c.slot *= 2;
-  }
   const per = stepsPerBar({ beats, step });
   const out: Col[][] = [];
   for (const b of bars) {
@@ -308,7 +305,7 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
     // Too dense for one bar: even chunks of `per` notes.
     for (let i = 0; i < b.length; i += per) {
       const part = b.slice(i, i + per);
-      out.push(part.map((c, j) => ({ ...c, pos: j / per, slot: j })));
+      out.push(part.map((c, j) => ({ ...c, pos: j / per, slot: j, units: per })));
     }
   }
   const cut = out.length > 64;
@@ -316,8 +313,10 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
   out.slice(0, 64).forEach((cols, m) => {
     let prev = -1;
     const even = cols.every((c) => c.slot !== null && c.slot < per);
+    const u = cols[0]?.units ?? 0;
+    const scale = even && u > 0 && u <= per / 2 && per % u === 0 ? per / u : 1;
     cols.forEach((c, i) => {
-      let at = Math.max(prev + 1, even ? c.slot! : Math.round(c.pos * per));
+      let at = Math.max(prev + 1, even ? c.slot! * scale : Math.round(c.pos * per));
       at = Math.min(at, per - (cols.length - i));
       prev = at;
       for (const [s, v] of c.notes) g.notes[cellKey(m * per + at, s)] = v;
@@ -325,4 +324,11 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
   });
   const strings = [...new Set(useful.flatMap((s) => s.strings))].filter((s) => s >= 0 && s <= 5).sort();
   return { grid: g, strings, cut };
+}
+
+/** Tempo the song text set for this tab block («♩=75» above it), if any. */
+export function tabTempo(tab: string): number | null {
+  const m = tab.match(/\u0002\s*(\d{2,3})/);
+  const n = m ? Number(m[1]) : NaN;
+  return n >= 30 && n <= 300 ? n : null;
 }

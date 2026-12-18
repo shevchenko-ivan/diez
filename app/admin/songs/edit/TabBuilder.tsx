@@ -14,6 +14,7 @@ import {
   type TabGrid,
 } from "@/features/song/lib/tab-grid";
 import { playGrid } from "@/features/song/lib/tab-audio";
+import { TAB_TEMPO_RE } from "@/features/song/lib/parseLyrics";
 
 // Common shapes, high e first; "x" = not played.
 const SHAPES: Record<string, (number | "x")[]> = {
@@ -72,7 +73,19 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     const block = ta ? findTabBlock(text, ta.selectionStart) : null;
     const parsed = block ? asciiToGrid(text.slice(block.start, block.end)) : null;
     setG(parsed ?? EMPTY);
-    setRange(block && parsed ? block : null);
+    // A «♩=75» line right above the block is this tab's tempo: read it, and
+    // take it into the range so «Замінити» rewrites it with the new tempo.
+    let r = block && parsed ? block : null;
+    if (r) {
+      const before = text.slice(0, r.start).replace(/\r?\n$/, "");
+      const prevLine = before.slice(before.lastIndexOf("\n") + 1);
+      const m = prevLine.match(TAB_TEMPO_RE);
+      if (m && before.length < r.start) {
+        setBpm(Number(m[1]));
+        r = { start: before.length - prevLine.length, end: r.end };
+      }
+    }
+    setRange(r);
     setSel({ c: 0, s: 0 });
     setPasteBox(false);
     setPasteNote(null);
@@ -113,7 +126,8 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
   const insert = () => {
     const ta = field();
     if (!ta) return close();
-    const ascii = gridToAscii(g);
+    // Tempo goes on its own line above the tab: the song page's player starts there.
+    const ascii = `♩=${bpm}\n` + gridToAscii(g);
     const v = ta.value;
     let next: string;
     let caret: number;

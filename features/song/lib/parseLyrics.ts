@@ -479,6 +479,9 @@ function parseMixedLine(line: string): ChordLine {
   return { chords, lyrics: body.replace(/\s+$/, ""), lyricsCol, inlineChords: true };
 }
 
+/** «♩=75», «♩ = 75», «Темп: 75», «tempo 75 bpm» on its own line above a tab. */
+export const TAB_TEMPO_RE = /^\s*(?:♩|темп|tempo)\s*[:=]?\s*(\d{2,3})\s*(?:bpm)?\s*$/i;
+
 export function parseLyricsWithChords(raw: string): {
   sections: SongSection[];
   chords: string[];
@@ -554,6 +557,10 @@ export function parseLyricsWithChords(raw: string): {
     let tabRaw: string[] = []; // same lines un-normalized, restored if not a tab
     let labelForTab: string | null = null;
     let chordsForTab: string | null = null;
+    // Tempo line above a tab («♩=75», «Темп 75») — carried in the block as a
+    // \u0002-prefixed row for the tab player; never shown as lyrics.
+    let tempoForTab: string | null = null;
+    let tempoLineRaw: string | null = null;
     // Original chord line as typed — restored verbatim (column positions
     // intact) when the run turns out not to be a tab after all.
     let chordsLineRaw: string | null = null;
@@ -585,7 +592,8 @@ export function parseLyricsWithChords(raw: string): {
     function buildBlock(): string {
       const header = chordsForTab ? "" + chordsForTab + "\n" : "";
       const lbl = labelForTab ? labelForTab + "\n" : "";
-      return header + lbl + tabAccum.join("\n");
+      const tempo = tempoForTab ? "\u0002" + tempoForTab + "\n" : "";
+      return tempo + header + lbl + tabAccum.join("\n");
     }
 
     for (const rawLine of group.dataLines) {
@@ -593,6 +601,10 @@ export function parseLyricsWithChords(raw: string): {
       const line = convertRoundParenChords(rawLine);
       if (isTabLine(line.trim())) {
         // Starting a new tab block — absorb a preceding chord line or label.
+        if (tabAccum.length === 0 && nonTabLines.length > 0 && tempoForTab === null) {
+          const m = nonTabLines[nonTabLines.length - 1].match(TAB_TEMPO_RE);
+          if (m) { tempoForTab = m[1]; tempoLineRaw = nonTabLines.pop()!; }
+        }
         if (tabAccum.length === 0 && nonTabLines.length > 0 && labelForTab === null && chordsForTab === null) {
           const prev = nonTabLines[nonTabLines.length - 1];
           const chords = chordTokens(prev);
@@ -618,6 +630,7 @@ export function parseLyricsWithChords(raw: string): {
           tabBlocks.push(buildBlock());
         } else {
           // Not a tab block after all — restore the absorbed lines and accum.
+          if (tempoLineRaw) nonTabLines.push(tempoLineRaw);
           if (chordsLineRaw) nonTabLines.push(chordsLineRaw);
           if (labelForTab) nonTabLines.push(labelForTab);
           nonTabLines.push(...tabRaw);
@@ -627,12 +640,15 @@ export function parseLyricsWithChords(raw: string): {
         labelForTab = null;
         chordsForTab = null;
         chordsLineRaw = null;
+        tempoForTab = null;
+        tempoLineRaw = null;
         nonTabLines.push(line);
       }
     }
     if (qualifiesAsTab(tabAccum)) {
       tabBlocks.push(buildBlock());
     } else {
+      if (tempoLineRaw) nonTabLines.push(tempoLineRaw);
       if (chordsLineRaw) nonTabLines.push(chordsLineRaw);
       if (labelForTab) nonTabLines.push(labelForTab);
       nonTabLines.push(...tabRaw);
