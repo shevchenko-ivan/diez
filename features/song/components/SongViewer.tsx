@@ -1138,6 +1138,10 @@ export function SongViewer({
                     <TabSection
                       tab={section.tab}
                       fontSize={Math.max(11, fontSize * 0.7)}
+                      songChords={song.chords}
+                      wrapChord={(name, node) => (
+                        <ChordHover chord={name} voicingState={voicingState} customVoicings={song.customVoicings}>{node}</ChordHover>
+                      )}
                       onFullscreen={() => setTabsFsOpen(true)}
                     />
                   )}
@@ -1498,6 +1502,7 @@ export function SongViewer({
           tabs={song.sections
             .filter((s) => s.tab)
             .map((s) => ({ label: s.label, tab: s.tab as string }))}
+          songChords={song.chords}
           onClose={() => setTabsFsOpen(false)}
         />
       )}

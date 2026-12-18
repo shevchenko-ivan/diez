@@ -13,6 +13,7 @@
 // Section headers: "Куплет 1:" or "|Приспів|". Empty lines do NOT split sections.
 
 import type { ChordLine, SongSection } from "../types";
+import { formatChordLine, parseChordLine } from "./tab-chords";
 
 // Whitelist of known chord qualities — kept in sync with the voicing database
 // (features/song/data/chord-templates.ts). Sorted longest-first so patterns
@@ -578,14 +579,6 @@ export function parseLyricsWithChords(raw: string): {
     }
     // A chord-only line above a tab (e.g. "[C] [F] [C] [D]" or "C  F  C  D") —
     // captured so it can be redrawn positioned above the tab measures.
-    const CHORD_TOK = /^[A-H][#b]?(?:m|maj|min|dim|aug|sus|add|\d)*(?:\/[A-H][#b]?)?$/;
-    function chordTokens(line: string): string[] | null {
-      const t = line.trim();
-      if (!t || t.includes("|")) return null;
-      const tokens = t.replace(/[[\]]/g, " ").split(/\s+/).filter(Boolean);
-      if (tokens.length === 0 || tokens.length > 16) return null;
-      return tokens.every((tk) => CHORD_TOK.test(tk)) ? tokens : null;
-    }
     function compressTabSpaces(line: string): string {
       return line.replace(/ {4,}/g, "  ");
     }
@@ -608,13 +601,13 @@ export function parseLyricsWithChords(raw: string): {
         }
         if (tabAccum.length === 0 && nonTabLines.length > 0 && labelForTab === null && chordsForTab === null) {
           const prev = nonTabLines[nonTabLines.length - 1];
-          const chords = chordTokens(prev);
-          if (chords) {
+          const bars = parseChordLine(prev);
+          if (bars) {
             // Absorbed into the tab header — but the song still PLAYS these
             // chords, so they must reach the global list (diagram sidebar,
             // transpose tooling) like any other chord line.
-            chords.forEach((c) => allChords.add(normalizeChordToken(c)));
-            chordsForTab = chords.join(" ");
+            bars.flat().forEach((c) => allChords.add(normalizeChordToken(c)));
+            chordsForTab = formatChordLine(bars);
             chordsLineRaw = nonTabLines.pop()!;
           } else if (looksLikeTabLabel(prev)) {
             // Compress wide label spacing too — the source uses 20+ spaces

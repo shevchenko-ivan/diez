@@ -14,7 +14,8 @@ import {
   type TabGrid,
 } from "@/features/song/lib/tab-grid";
 import { playGrid } from "@/features/song/lib/tab-audio";
-import { TAB_TEMPO_RE } from "@/features/song/lib/parseLyrics";
+import { detectBar, formatChordLine, parseBarField, parseChordLine, songChord, type BarNote } from "@/features/song/lib/tab-chords";
+import { parseLyricsWithChords, TAB_TEMPO_RE } from "@/features/song/lib/parseLyrics";
 
 // Common shapes, high e first; "x" = not played.
 const SHAPES: Record<string, (number | "x")[]> = {
@@ -44,6 +45,8 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
   const [playCol, setPlayCol] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
   const [pasteBox, setPasteBox] = useState(false);
+  // Chord field of each bar, as typed («Dm», «Dm, Bb»).
+  const [barChords, setBarChords] = useState<string[]>([]);
   const [openStart, setOpenStart] = useState<number | null>(null);
   const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | null>(null);
   const typed = useRef({ v: "", at: 0 });
@@ -87,6 +90,18 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
         r = { start: before.length - prevLine.length, end: r.end };
       }
     }
+    // Same for the chord line above it («C#m B F#m G#»).
+    let names: string[] = [];
+    if (r && parsed) {
+      const before = text.slice(0, r.start).replace(/\r?\n$/, "");
+      const prevLine = before.slice(before.lastIndexOf("\n") + 1);
+      const bars = before.length < r.start ? parseChordLine(prevLine) : null;
+      if (bars && bars.length <= parsed.bars) {
+        names = bars.map((b) => b.join(", "));
+        r = { start: before.length - prevLine.length, end: r.end };
+      }
+    }
+    setBarChords(names);
     setRange(r);
     setSel({ c: 0, s: 0 });
     setPasteBox(false);
@@ -103,6 +118,12 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     }
     stop();
     setG(r.grid);
+    // A chord line and a tempo line copied along with the tab.
+    const lines = text.split(/\r?\n/);
+    const tempo = lines.map((l) => l.match(TAB_TEMPO_RE)).find(Boolean);
+    if (tempo) setBpm(Number(tempo[1]));
+    const bars = lines.map(parseChordLine).find(Boolean);
+    setBarChords(bars ? bars.slice(0, r.grid.bars).map((b) => b.join(", ")) : []);
     setOpenStart(null);
     setSel({ c: 0, s: 0 });
     setPasteBox(false);
@@ -130,7 +151,9 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     const ta = field();
     if (!ta) return close();
     // Tempo goes on its own line above the tab: the song page's player starts there.
-    const ascii = `♩=${bpm}\n` + gridToAscii(g);
+    // The chord line, if any, goes above the tempo: the song page reads both.
+    const chords = formatChordLine(Array.from({ length: g.bars }, (_, m) => parseBarField(barChords[m] ?? "") ?? []));
+    const ascii = (chords ? chords + "\n" : "") + `♩=${bpm}\n` + gridToAscii(g);
     const v = ta.value;
     let next: string;
     let caret: number;
@@ -232,6 +255,33 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
       repeats: [...(p.repeats ?? []).filter((r) => r[1] < range[0] || r[0] > range[1]), range].sort((x, y) => x[0] - y[0]),
     }));
     setOpenStart(null);
+  };
+
+  const badChord = Array.from({ length: g.bars }, (_, m) => m).find((m) => parseBarField(barChords[m] ?? "") === null);
+  const setBarChord = (m: number, v: string) =>
+    setBarChords((p) => Array.from({ length: Math.max(p.length, m + 1) }, (_, i) => (i === m ? v : p[i] ?? "")));
+  /** Fills empty chord fields with names detected from the bar's notes. */
+  const suggestChords = () => {
+    const notes: BarNote[][] = Array.from({ length: g.bars }, () => []);
+    for (const [k, v] of Object.entries(g.notes)) {
+      const [c, s] = k.split(":").map(Number);
+      const fret = parseInt(v, 10);
+      if (!Number.isNaN(fret) && c < total) notes[Math.floor(c / per)].push({ midi: [64, 59, 55, 50, 45, 40][s] + fret, at: (c % per) / per });
+    }
+    // Names the way this song writes them (Bb rather than A#).
+    const used = parseLyricsWithChords(field()?.value ?? "").chords;
+    let found = 0;
+    const next = notes.map((ns, m) => {
+      const typedIn = (barChords[m] ?? "").trim();
+      if (typedIn) return typedIn;
+      const names = [...new Set(detectBar(ns).map((n) => songChord(n, used) ?? n))];
+      if (names.length) found++;
+      return names.join(", ");
+    });
+    setBarChords(next);
+    setPasteNote(found
+      ? { ok: true, text: `Підказано акорди для тактів: ${found}. Перевір їх на слух.` }
+      : { ok: false, text: "Не вдалося визначити акорди за нотами. Впиши їх у поля над тактами." });
   };
 
   const strum = () =>
@@ -352,15 +402,29 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
             <div ref={gridRef} className="te-inset overflow-x-auto p-3" style={{ borderRadius: "1rem" }} onKeyDown={onKey}
               onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); applyText(t); } }}>
               <div className="flex font-mono text-sm font-bold" style={{ width: "max-content" }}>
-                <div className="grid mr-1.5" style={{ gridTemplateRows: `20px repeat(6, ${cellSize}px)`, color: "var(--text-muted)" }}>
+                <div className="grid mr-1.5" style={{ gridTemplateRows: `30px 20px repeat(6, ${cellSize}px)`, color: "var(--text-muted)" }}>
+                  <div />
                   <div />
                   {STRING_NAMES.map((n) => <div key={n} className="flex items-center justify-end pr-1">{n}</div>)}
                 </div>
                 {Array.from({ length: g.bars }, (_, m) => (
-                  <div key={m} className="flex" style={{
+                  <div key={m} style={{
                     borderLeft: repStart(m) ? "4px double var(--orange)" : "2px solid var(--text-muted)",
                     borderRight: repEnd(m) ? "4px double var(--orange)" : m === g.bars - 1 ? "2px solid var(--text-muted)" : undefined,
                   }}>
+                    <input
+                      value={barChords[m] ?? ""}
+                      onChange={(e) => setBarChord(m, e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onPaste={(e) => e.stopPropagation()}
+                      placeholder="Акорд"
+                      aria-label={`Акорд такту ${m + 1}`}
+                      aria-invalid={parseBarField(barChords[m] ?? "") === null}
+                      title="Один акорд на такт або два через кому: Dm, Bb"
+                      className="block bg-transparent px-2 text-sm font-bold outline-none focus-visible:ring-1 focus-visible:ring-[var(--orange)] rounded-md"
+                      style={{ height: 30, width: 140, color: parseBarField(barChords[m] ?? "") === null ? "#e5484d" : "var(--orange)" }}
+                    />
+                    <div className="flex">
                     {Array.from({ length: per }, (_, i) => {
                       const c = m * per + i;
                       const beat = i % beatEvery === 0;
@@ -392,6 +456,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
                         </div>
                       );
                     })}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -417,6 +482,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
               </select>
               <button type="button" onClick={strum} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Удар у колонку</button>
               <button type="button" onClick={arpeggio} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Перебір на такт</button>
+              <button type="button" onClick={suggestChords} title="Визначити акорди тактів за нотами; заповнені поля не змінюються" className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Підказати акорди</button>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 mt-3 text-xs" style={{ color: "var(--text-muted)" }}>
@@ -437,9 +503,14 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
 
             <pre className="te-inset mt-3 p-3 text-xs overflow-x-auto" style={{ borderRadius: "1rem", color: "var(--text)" }}>{gridToAscii(g)}</pre>
 
-            <div className="flex justify-end gap-2 pt-3">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-3">
+              {badChord !== undefined && (
+                <span role="alert" className="text-xs" style={{ color: "#e5484d" }}>
+                  Такт {badChord + 1}: не схоже на акорд. Приклад: Dm або Dm, Bb
+                </span>
+              )}
               <button type="button" onClick={close} className="px-4 py-2.5 text-sm font-bold" style={{ color: "var(--text-muted)" }}>Скасувати</button>
-              <button type="button" onClick={insert} className="te-pill-btn px-5 py-2.5 text-sm font-bold">
+              <button type="button" onClick={insert} disabled={badChord !== undefined} className="te-pill-btn px-5 py-2.5 text-sm font-bold disabled:opacity-40">
                 {range ? "Замінити таб у тексті" : "Вставити в текст"}
               </button>
             </div>
