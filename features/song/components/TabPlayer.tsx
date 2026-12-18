@@ -25,7 +25,6 @@ export function TabPlayer({ tab, onStep }: { tab: string; onStep?: (c: TabCursor
 
   if (!grid || !Object.keys(grid.notes).length) return null;
   const per = stepsPerBar(grid);
-  const total = per * grid.bars;
   const playing = col !== null;
 
   const report = (c: number | null) => {
@@ -42,7 +41,7 @@ export function TabPlayer({ tab, onStep }: { tab: string; onStep?: (c: TabCursor
     stopRef.current = playGrid(grid, () => bpmRef.current, (c) => {
       report(c);
       if (c === null) stopRef.current = null;
-    }, { total });
+    });
   };
 
   const btn = "inline-flex items-center justify-center rounded-md te-pressable";

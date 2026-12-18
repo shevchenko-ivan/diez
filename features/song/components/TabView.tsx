@@ -22,6 +22,7 @@ type Token =
   | { t: "bar" }               // |
   | { t: "dash"; n: number }   // run of -
   | { t: "tech"; ch: string }  // h p b r ~ / \ ^
+  | { t: "repeat" }            // : of «|:» / «:|»
   | { t: "other"; ch: string };
 
 function tokenize(content: string): Token[] {
@@ -35,6 +36,8 @@ function tokenize(content: string): Token[] {
       tokens.push({ t: "note", v });
     } else if (ch === "|") {
       tokens.push({ t: "bar" });
+    } else if (ch === ":" && (content[i - 1] === "|" || content[i + 1] === "|")) {
+      tokens.push({ t: "repeat" });
     } else if (ch === "-") {
       let n = 1;
       while (i + 1 < content.length && content[i + 1] === "-") { n++; i++; }
@@ -82,6 +85,9 @@ function StringRow({
         }
         if (tok.t === "bar") {
           return <span key={idx} style={{ color: BAR }}>|</span>;
+        }
+        if (tok.t === "repeat") {
+          return <span key={idx} style={{ color: "var(--orange)", fontWeight: 400 }}>:</span>;
         }
         if (tok.t === "note") {
           return <span key={idx} style={{ color: "var(--text)" }}>{tok.v}</span>;
@@ -285,7 +291,11 @@ function systemBars(sysLines: ParsedLine[]): [number, number][] {
 /** Column of step `step` (of `per`) inside bar [a, b): exact for the tab
  *  builder's own layout (empty step «--», note step = note + «-»), else by
  *  proportion. */
-function stepColumn(sysLines: ParsedLine[], [a, b]: [number, number], step: number, per: number): number {
+function stepColumn(sysLines: ParsedLine[], [a0, b0]: [number, number], step: number, per: number): number {
+  // Repeat colons sit inside the bar's columns but aren't steps.
+  const raw = sysLines.map((l) => l.content.slice(a0, b0));
+  const a = a0 + (raw.every((x) => x.startsWith(":")) ? 1 : 0);
+  const b = b0 - (raw.every((x) => x.endsWith(":")) ? 1 : 0);
   const segs = sysLines.map((l) => l.content.slice(a, b));
   const starts: number[] = [];
   let pos = 0;

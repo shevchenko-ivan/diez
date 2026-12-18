@@ -199,7 +199,29 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
       const n = { ...p, ...patch };
       const max = stepsPerBar(n) * n.bars;
       const notes = Object.fromEntries(Object.entries(n.notes).filter(([k]) => Number(k.split(":")[0]) < max));
-      return { ...n, notes };
+      const repeats = (n.repeats ?? []).filter((r) => r[1] < n.bars);
+      return { ...n, notes, repeats };
+    });
+
+  // «|:» / «:|» on the selected bar: flags per bar, paired into ranges.
+  const selBar = Math.floor(sel.c / per);
+  const repStart = (m: number) => (g.repeats ?? []).some((r) => r[0] === m);
+  const repEnd = (m: number) => (g.repeats ?? []).some((r) => r[1] === m);
+  const toggleRepeat = (which: "start" | "end") =>
+    setG((p) => {
+      const starts = Array.from({ length: p.bars }, (_, m) => (p.repeats ?? []).some((r) => r[0] === m));
+      const ends = Array.from({ length: p.bars }, (_, m) => (p.repeats ?? []).some((r) => r[1] === m));
+      const m = Math.floor(sel.c / stepsPerBar(p));
+      if (which === "start") starts[m] = !starts[m]; else ends[m] = !ends[m];
+      const repeats: [number, number][] = [];
+      let open = 0;
+      for (let i = 0; i < p.bars; i++) {
+        if (starts[i]) open = i;
+        if (ends[i]) { repeats.push([open, i]); open = i + 1; }
+      }
+      // A lone «|:» with no end yet is kept as a range up to itself until closed.
+      for (let i = 0; i < p.bars; i++) if (starts[i] && !repeats.some((r) => r[0] === i)) repeats.push([i, i]);
+      return { ...p, repeats };
     });
 
   const strum = () =>
@@ -229,7 +251,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
 
   const togglePlay = () => {
     if (stopRef.current) return stop();
-    stopRef.current = playGrid(g, () => bpmRef.current, setPlayCol, { loop: true, total });
+    stopRef.current = playGrid(g, () => bpmRef.current, setPlayCol, { loop: true });
   };
 
   const cellSize = 32;
@@ -325,7 +347,10 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
                   {STRING_NAMES.map((n) => <div key={n} className="flex items-center justify-end pr-1">{n}</div>)}
                 </div>
                 {Array.from({ length: g.bars }, (_, m) => (
-                  <div key={m} className="flex" style={{ borderLeft: "2px solid var(--text-muted)", borderRight: m === g.bars - 1 ? "2px solid var(--text-muted)" : undefined }}>
+                  <div key={m} className="flex" style={{
+                    borderLeft: repStart(m) ? "4px double var(--orange)" : "2px solid var(--text-muted)",
+                    borderRight: repEnd(m) ? "4px double var(--orange)" : m === g.bars - 1 ? "2px solid var(--text-muted)" : undefined,
+                  }}>
                     {Array.from({ length: per }, (_, i) => {
                       const c = m * per + i;
                       const beat = i % beatEvery === 0;
@@ -382,6 +407,9 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
               </select>
               <button type="button" onClick={strum} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Удар у колонку</button>
               <button type="button" onClick={arpeggio} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Перебір на такт</button>
+              <span className="ml-2">Повтор ×2, такт {selBar + 1}:</span>
+              <button type="button" onClick={() => toggleRepeat("start")} aria-pressed={repStart(selBar)} title="Початок повтору перед цим тактом" className="te-pressable px-3 py-1.5 font-bold font-mono" style={{ borderRadius: "0.75rem", color: repStart(selBar) ? "var(--orange)" : "var(--text)" }}>|: початок</button>
+              <button type="button" onClick={() => toggleRepeat("end")} aria-pressed={repEnd(selBar)} title="Кінець повтору після цього такту" className="te-pressable px-3 py-1.5 font-bold font-mono" style={{ borderRadius: "0.75rem", color: repEnd(selBar) ? "var(--orange)" : "var(--text)" }}>кінець :|</button>
             </div>
 
             <pre className="te-inset mt-3 p-3 text-xs overflow-x-auto" style={{ borderRadius: "1rem", color: "var(--text)" }}>{gridToAscii(g)}</pre>
