@@ -103,6 +103,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     }
     stop();
     setG(r.grid);
+    setOpenStart(null);
     setSel({ c: 0, s: 0 });
     setPasteBox(false);
     const names = r.strings.map((i) => STRING_NAMES[i]).join(" ");
@@ -196,7 +197,8 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
     e.preventDefault();
   };
 
-  const setOpt = (patch: Partial<TabGrid>) =>
+  const setOpt = (patch: Partial<TabGrid>) => {
+    if (patch.bars !== undefined && openStart !== null && openStart >= patch.bars) setOpenStart(null);
     setG((p) => {
       const n = { ...p, ...patch };
       const max = stepsPerBar(n) * n.bars;
@@ -204,37 +206,31 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
       const repeats = (n.repeats ?? []).filter((r) => r[1] < n.bars);
       return { ...n, notes, repeats };
     });
-
-  // «|:» / «:|» on the selected bar. «|:» only marks a pending start
-  // (openStart); «:|» closes the range from it, or from the bar after the
-  // previous repeat when nothing is pending.
-  const selBar = Math.floor(sel.c / per);
-  const repStart = (m: number) => openStart === m || (g.repeats ?? []).some((r) => r[0] === m);
-  const repEnd = (m: number) => (g.repeats ?? []).some((r) => r[1] === m);
-  const toggleRepeat = (which: "start" | "end") => {
-    const m = selBar;
-    const reps = g.repeats ?? [];
-    if (which === "start") {
-      setOpenStart((o) => (o === m ? null : m));
-      return;
-    }
-    // With a «|:» waiting, «:|» always builds that range, replacing any it overlaps
-    // (e.g. a stray one-bar loop). Without one, pressing it on an end removes it.
-    if (openStart === null && reps.some((r) => r[1] === m)) {
-      setG((p) => ({ ...p, repeats: (p.repeats ?? []).filter((r) => r[1] !== m) }));
-      return;
-    }
-    const prevEnd = Math.max(-1, ...reps.filter((r) => r[1] < m).map((r) => r[1]));
-    const from = openStart !== null && openStart <= m ? openStart : prevEnd + 1;
-    setG((p) => ({
-      ...p,
-      repeats: [...(p.repeats ?? []).filter((r) => r[1] < from || r[0] > m), [from, m] as [number, number]].sort((x, y) => x[0] - y[0]),
-    }));
-    setOpenStart(null);
   };
 
-  const clearRepeats = () => {
-    setG((p) => ({ ...p, repeats: [] }));
+  // Repeats. «|:» marks a pending start (openStart), «:|» on the same or a later
+  // bar closes the loop and replaces any it overlaps. A lit button is a toggle:
+  // pressing it again removes that loop (or cancels the pending start).
+  const selBar = Math.floor(sel.c / per);
+  const loops = g.repeats ?? [];
+  const repStart = (m: number) => openStart === m || loops.some((r) => r[0] === m);
+  const repEnd = (m: number) => loops.some((r) => r[1] === m);
+  const canEnd = openStart !== null ? selBar >= openStart : repEnd(selBar);
+  const removeLoop = (at: 0 | 1, bar: number) =>
+    setG((p) => ({ ...p, repeats: (p.repeats ?? []).filter((r) => r[at] !== bar) }));
+  const toggleStart = () => {
+    if (openStart === selBar) setOpenStart(null);
+    else if (loops.some((r) => r[0] === selBar)) removeLoop(0, selBar);
+    else setOpenStart(selBar);
+  };
+  const toggleEnd = () => {
+    if (openStart === null) return removeLoop(1, selBar);
+    if (selBar < openStart) return;
+    const range: [number, number] = [openStart, selBar];
+    setG((p) => ({
+      ...p,
+      repeats: [...(p.repeats ?? []).filter((r) => r[1] < range[0] || r[0] > range[1]), range].sort((x, y) => x[0] - y[0]),
+    }));
     setOpenStart(null);
   };
 
@@ -333,7 +329,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
                   onChange={(e) => setBpm(Math.max(40, Math.min(240, Number(e.target.value) || 90)))} />
               </label>
               <button type="button" onClick={togglePlay} className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--orange)" }}>
-                {playCol !== null ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Програти</>}
+                {playCol !== null ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Відтворити</>}
               </button>
               <button type="button" onClick={() => void pasteFromClipboard()} title="Таб у текстовому вигляді з будь-якого джерела; можна й не всі струни, якщо вони підписані" className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>
                 <ClipboardPaste size={12} /> Вставити з буфера
@@ -421,13 +417,22 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
               </select>
               <button type="button" onClick={strum} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Удар у колонку</button>
               <button type="button" onClick={arpeggio} className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Перебір на такт</button>
-              <span className="ml-2">Повтор ×2, такт {selBar + 1}:</span>
-              <button type="button" onClick={() => toggleRepeat("start")} aria-pressed={repStart(selBar)} title="Початок повтору перед цим тактом" className="te-pressable px-3 py-1.5 font-bold font-mono" style={{ borderRadius: "0.75rem", color: repStart(selBar) ? "var(--orange)" : "var(--text)" }}>|: початок</button>
-              <button type="button" onClick={() => toggleRepeat("end")} aria-pressed={repEnd(selBar)} title="Кінець повтору після цього такту" className="te-pressable px-3 py-1.5 font-bold font-mono" style={{ borderRadius: "0.75rem", color: repEnd(selBar) ? "var(--orange)" : "var(--text)" }}>кінець :|</button>
-              {openStart !== null && <span style={{ color: "var(--orange)" }}>Початок на такті {openStart + 1}: обери такт і натисни «кінець :|»</span>}
-              {((g.repeats ?? []).length > 0 || openStart !== null) && (
-                <button type="button" onClick={clearRepeats} title="Прибрати всі повтори в цьому табі" className="te-pressable px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--text)" }}>Прибрати повтори</button>
-              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mt-3 text-xs" style={{ color: "var(--text-muted)" }}>
+              Повтор ×2, такт {selBar + 1}:
+              <button type="button" onClick={toggleStart} aria-pressed={repStart(selBar)} title={repStart(selBar) ? "Прибрати цей повтор" : "Початок повтору перед цим тактом"} className="te-pressable px-3 py-1.5 font-bold font-mono" style={{ borderRadius: "0.75rem", color: repStart(selBar) ? "var(--orange)" : "var(--text)" }}>|: початок</button>
+              <button type="button" onClick={toggleEnd} disabled={!canEnd} aria-pressed={repEnd(selBar)} title={openStart === null && repEnd(selBar) ? "Прибрати цей повтор" : "Кінець повтору після цього такту"} className="te-pressable px-3 py-1.5 font-bold font-mono disabled:opacity-40" style={{ borderRadius: "0.75rem", color: repEnd(selBar) ? "var(--orange)" : "var(--text)" }}>кінець :|</button>
+              {loops.map(([a, b]) => (
+                <button key={a} type="button" onClick={() => removeLoop(0, a)} title="Прибрати цей повтор" aria-label={`Прибрати повтор: такти ${a + 1}–${b + 1}`} className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 font-bold" style={{ borderRadius: "0.75rem", color: "var(--orange)" }}>
+                  {a === b ? `Такт ${a + 1}` : `Такти ${a + 1}–${b + 1}`} <X size={12} />
+                </button>
+              ))}
+              <span role="status">
+                {openStart !== null
+                  ? `Початок — такт ${openStart + 1}. Обери останній такт і натисни «кінець :|».`
+                  : loops.length === 0 ? "Обери перший такт і натисни «|: початок»." : ""}
+              </span>
             </div>
 
             <pre className="te-inset mt-3 p-3 text-xs overflow-x-auto" style={{ borderRadius: "1rem", color: "var(--text)" }}>{gridToAscii(g)}</pre>

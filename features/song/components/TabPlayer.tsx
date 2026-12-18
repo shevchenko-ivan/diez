@@ -7,7 +7,7 @@ import { playGrid } from "@/features/song/lib/tab-audio";
 import type { TabCursor } from "./TabView";
 
 /**
- * «Програти» over a tab block on the song page: synth playback of the ASCII
+ * «Відтворити» over a tab block on the song page: synth playback of the ASCII
  * tab (same sound as the admin tab builder) with a tempo control. Rhythm is
  * each note's place in the bar, so tabs made in the builder play exactly.
  * Tempo starts at the «♩=75» line saved above the tab, else 80.
@@ -55,9 +55,9 @@ export function TabPlayer({ tab, onStep }: { tab: string; onStep?: (c: TabCursor
         color: "var(--text-muted)",
       }}
     >
-      <button type="button" onClick={toggle} className={btn} style={{ width: 22, height: 22, color: "var(--orange)" }}
-        aria-label={playing ? "Зупинити таб" : "Програти таб"} title={playing ? "Стоп" : "Програти таб"}>
-        {playing ? <Square size={12} /> : <Play size={12} />}
+      <button type="button" onClick={toggle} className={`${btn} gap-1.5 px-1.5 font-bold`} style={{ height: 22, color: "var(--orange)" }}
+        title={playing ? "Зупинити таб" : "Відтворити таб"}>
+        {playing ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Відтворити</>}
       </button>
       {playing && (
         <span aria-live="polite" style={{ minWidth: 44, textAlign: "center" }}>
