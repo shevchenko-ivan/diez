@@ -45,6 +45,8 @@ export function asciiToGrid(text: string, base?: Partial<TabGrid>): TabGrid | nu
   const bars = rows.map((r) =>
     r.replace(/^\s*\S\s*[|:]/, "").split("|").filter((x, i, a) => !(i === a.length - 1 && x === "")),
   );
+  const exact = decodeOwnAscii(bars, base);
+  if (exact) return exact;
   const barCount = Math.max(1, Math.min(32, Math.max(...bars.map((b) => b.length))));
   const parsed: [number, string][][][] = [];
   let maxCols = 1;
@@ -73,6 +75,46 @@ export function asciiToGrid(text: string, base?: Partial<TabGrid>): TabGrid | nu
     }),
   );
   return g;
+}
+
+/** gridToAscii's own layout read back step for step: an empty step is «--»,
+ *  a step with notes is the widest note + «-». Null if the text isn't that. */
+function decodeOwnAscii(bars: string[][], base?: Partial<TabGrid>): TabGrid | null {
+  const n = bars[0].length;
+  if (!n || n > 64 || bars.some((b) => b.length !== n)) return null;
+  const notes: Record<string, string> = {};
+  let per = 0;
+  for (let m = 0; m < n; m++) {
+    const segs = bars.map((b) => b[m]);
+    const len = segs[0].length;
+    if (segs.some((x) => x.length !== len)) return null;
+    let pos = 0;
+    let step = 0;
+    const found: [number, number, string][] = [];
+    while (pos < len) {
+      let w = 0;
+      segs.forEach((seg, s) => {
+        const mt = /^(?:[0-9]+[hpb/\\~r]?|x)/.exec(seg.slice(pos));
+        if (mt) { found.push([step, s, mt[0]]); w = Math.max(w, mt[0].length); }
+      });
+      const width = Math.max(w, 1) + 1;
+      // Everything in the step besides its notes must be dashes.
+      for (const seg of segs) {
+        const cell = seg.slice(pos, pos + width);
+        if (cell.length !== width || !/^[0-9hpb/\\~rx]*-+$/.test(cell)) return null;
+      }
+      pos += width;
+      step++;
+    }
+    if (m === 0) per = step; else if (step !== per) return null;
+    for (const [c, s, v] of found) notes[cellKey(m * per + c, s)] = v;
+  }
+  const opts: Pick<TabGrid, "beats" | "step">[] = [
+    ...(base?.beats ? [{ beats: base.beats, step: 2 as const }, { beats: base.beats, step: 4 as const }] : []),
+    { beats: 4, step: 2 }, { beats: 4, step: 4 }, { beats: 3, step: 2 }, { beats: 3, step: 4 },
+  ];
+  const fit = opts.find((o) => stepsPerBar(o) === per);
+  return fit ? { ...fit, bars: n, notes } : null;
 }
 
 /** The tab block (6 consecutive string lines) around a caret, as line offsets. */
@@ -158,6 +200,13 @@ function mapStrings(lines: Line[]): number[] | null {
  *  the bar (text tabs space notes by time); a bar with more notes than steps
  *  switches the grid to sixteenths, then spills into the next bars. */
 export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult | null {
+  // The builder's own output (copied from a song) comes back step for step.
+  const own = text.split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => TAB_LINE_RE.test(l));
+  if (own.length === 6) {
+    const bars = own.map((r) => r.replace(/^\s*\S\s*[|:]/, "").split("|").filter((x, i, a) => !(i === a.length - 1 && x === "")));
+    const g = decodeOwnAscii(bars, base);
+    if (g) return { grid: g, strings: [0, 1, 2, 3, 4, 5], cut: false };
+  }
   // 1. Systems: runs of tab lines; a repeated string starts a new system.
   const systems: { lines: Line[]; strings: number[] }[] = [];
   let run: Line[] = [];
@@ -188,9 +237,11 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
 
   // 2. Bars → note columns with their relative place in the bar.
   // slot: place in dash units when the tab keeps an even spacing (gcd of gaps).
-  type Col = { pos: number; slot: number | null; notes: [number, string][] };
+  // sys: which system the bar came from; its unit may stand for an eighth
+  // while another system's unit is a sixteenth.
+  type Col = { pos: number; slot: number | null; sys: number; notes: [number, string][] };
   const bars: Col[][] = [];
-  for (const sys of useful) {
+  for (const [sysIdx, sys] of useful.entries()) {
     const sysBars: { cols: { k: number; notes: [number, string][] }[]; len: number }[] = [];
     const split = sys.lines.map((l) =>
       l.body.replace(/^\|+/, "").replace(/\|+\s*$/, "").split(/\|+/),
@@ -232,6 +283,7 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
       bars.push(b.cols.map((c) => ({
         pos: Math.max(0, c.k - lead) / len,
         slot: unit >= 2 ? Math.round(Math.max(0, c.k - lead) / unit) : null,
+        sys: sysIdx,
         notes: c.notes,
       })));
     }
@@ -241,7 +293,14 @@ export function parseTabText(text: string, base?: Partial<TabGrid>): PasteResult
   // 3. Grid.
   const beats = base?.beats ?? 4;
   const need = (b: Col[]) => Math.max(b.length, ...b.map((c) => (c.slot ?? -1) + 1));
-  const step: 2 | 4 = bars.some((b) => need(b) > stepsPerBar({ beats, step: 2 })) ? 4 : 2;
+  const eighthsPer = stepsPerBar({ beats, step: 2 });
+  const step: 2 | 4 = bars.some((b) => need(b) > eighthsPer) ? 4 : 2;
+  // In sixteenths, a system whose bars all fit in eighths counted its unit as an eighth.
+  const sysNeed = new Map<number, number>();
+  for (const b of bars) for (const c of b) sysNeed.set(c.sys, Math.max(sysNeed.get(c.sys) ?? 0, need(b)));
+  if (step === 4) for (const b of bars) for (const c of b) {
+    if (c.slot !== null && (sysNeed.get(c.sys) ?? 0) <= eighthsPer) c.slot *= 2;
+  }
   const per = stepsPerBar({ beats, step });
   const out: Col[][] = [];
   for (const b of bars) {
