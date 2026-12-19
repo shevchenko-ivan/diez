@@ -68,41 +68,19 @@ export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen 
     <div className="mb-3">
       <div className="relative">
         {/* A row above the tab, so the controls don't cover its chords and first notes. */}
-        <div className="flex flex-wrap justify-end gap-1.5 mb-1.5">
-          {hasChords && (
-            <button
-              type="button"
-              onClick={() => setChordsOn(!chordsOn)}
-              aria-pressed={chordsOn}
-              title={chordsOn ? "Сховати акорди над табом" : "Показати акорди над табом"}
-              className="inline-flex items-center rounded-lg px-2 text-xs font-mono font-bold te-pressable"
-              style={{
-                height: 28,
-                background: "var(--surface)",
-                border: "1px solid var(--border, rgba(0,0,0,0.1))",
-                color: chordsOn ? "var(--orange)" : "var(--text-muted)",
-              }}
-            >
-              Акорди
-            </button>
-          )}
+        <div className="flex flex-wrap gap-1.5 mb-2">
           <TabPlayer tab={tab} onStep={onStep} picking={loop?.picking ?? false} range={loop?.range ?? null} onToggleLoop={toggleLoop} />
+          {hasChords && (
+            <div className="tab-tools">
+              <button type="button" onClick={() => setChordsOn(!chordsOn)} aria-pressed={chordsOn} title={chordsOn ? "Сховати акорди над табом" : "Показати акорди над табом"} className="tab-tool">
+                Акорди
+              </button>
+            </div>
+          )}
           {onFullscreen && (
-            <button
-              type="button"
-              onClick={onFullscreen}
-              aria-label="Таби на весь екран"
-              className="inline-flex items-center justify-center rounded-lg te-pressable"
-              style={{
-                width: 28,
-                height: 28,
-                background: "var(--surface)",
-                border: "1px solid var(--border, rgba(0,0,0,0.1))",
-                color: "var(--text-muted)",
-              }}
-            >
-              <Maximize2 size={14} />
-            </button>
+            <div className="tab-tools">
+              <button type="button" onClick={onFullscreen} aria-label="Таби на весь екран" title="Таби на весь екран" className="tab-tool"><Maximize2 size={14} /></button>
+            </div>
           )}
         </div>
         <div
@@ -129,8 +107,8 @@ export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen 
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          className="mt-1.5 inline-flex items-center gap-1 px-2 py-1 text-xs font-bold te-pressable rounded-lg"
-          style={{ color: "var(--orange)" }}
+          className="tab-tool mt-1.5"
+          style={{ height: 32, borderRadius: 10, color: "var(--tool-on)" }}
         >
           {open ? <><ChevronUp size={14} /> Згорнути таб</> : <><ChevronDown size={14} /> Показати весь таб</>}
         </button>

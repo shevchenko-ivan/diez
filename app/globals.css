@@ -992,6 +992,58 @@
     transition: box-shadow var(--t-press), transform var(--t-press);
   }
 
+  /*
+    ── tab-tool ──────────────────────────────────────────────────────────────
+    Small flat controls over a tab. Hover and the pressed state only tint the
+    button itself: the lift and shadow of .te-pressable spill over the frame
+    of a group this small.
+  */
+  .tab-tools, .tab-tool { --tool-on: var(--orange-text); }
+  /* --orange-text stays brown when the dark theme comes from the system. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) :is(.tab-tools, .tab-tool) { --tool-on: var(--orange); }
+  }
+  .tab-tools {
+    display: inline-flex;
+    gap: 2px;
+    height: 32px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+  }
+  .tab-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 100%;
+    min-width: 32px;
+    padding: 0 9px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .tab-tool[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--orange) 18%, transparent);
+    color: var(--tool-on);
+  }
+  .tab-tool-main { background: var(--orange); color: #111; }
+  .tab-tool:active { background: color-mix(in srgb, var(--text) 18%, transparent); }
+  .tab-tool-main:active { background: color-mix(in srgb, var(--orange) 80%, #000); }
+  .tab-tool:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+  @media (hover: hover) {
+    .tab-tool:hover:not(:active) { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+    .tab-tool[aria-pressed="true"]:hover:not(:active) { background: color-mix(in srgb, var(--orange) 28%, transparent); color: var(--tool-on); }
+    .tab-tool-main:hover:not(:active) { background: color-mix(in srgb, var(--orange) 88%, #fff); color: #111; }
+  }
+  @media (pointer: coarse) {
+    .tab-tools { height: 40px; }
+    .tab-tool { min-width: 40px; }
+  }
+
   /* Footer links */
   .footer-link {
     transition: color 0.15s ease;

@@ -61,8 +61,8 @@ export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsIt
             onClick={dec}
             disabled={fontSize <= MIN}
             aria-label="Зменшити"
-            className="te-pressable inline-flex items-center justify-center rounded-lg disabled:opacity-40"
-            style={{ width: 34, height: 34, border: "1px solid var(--border, rgba(0,0,0,0.12))", color: "var(--text)" }}
+            className="tab-tool disabled:opacity-40"
+            style={{ width: 40, height: 40, padding: 0, borderRadius: 10, color: "var(--text)" }}
           >
             <Minus size={16} />
           </button>
@@ -72,8 +72,8 @@ export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsIt
             onClick={inc}
             disabled={fontSize >= MAX}
             aria-label="Збільшити"
-            className="te-pressable inline-flex items-center justify-center rounded-lg disabled:opacity-40"
-            style={{ width: 34, height: 34, border: "1px solid var(--border, rgba(0,0,0,0.12))", color: "var(--text)" }}
+            className="tab-tool disabled:opacity-40"
+            style={{ width: 40, height: 40, padding: 0, borderRadius: 10, color: "var(--text)" }}
           >
             <Plus size={16} />
           </button>
@@ -81,8 +81,8 @@ export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsIt
             type="button"
             onClick={onClose}
             aria-label="Закрити"
-            className="te-pressable inline-flex items-center justify-center rounded-lg ml-1"
-            style={{ width: 34, height: 34, border: "1px solid var(--border, rgba(0,0,0,0.12))", color: "var(--text)" }}
+            className="tab-tool ml-1"
+            style={{ width: 40, height: 40, padding: 0, borderRadius: 10, color: "var(--text)" }}
           >
             <X size={18} />
           </button>

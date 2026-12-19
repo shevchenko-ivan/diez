@@ -69,68 +69,50 @@ export function TabPlayer({ tab, onStep, picking, range, onToggleLoop }: {
     });
   };
 
-  const btn = "inline-flex items-center justify-center rounded-md te-pressable";
-  const box = {
-    height: 28,
-    background: "var(--surface)",
-    border: "1px solid var(--border, rgba(0,0,0,0.1))",
-    color: "var(--text-muted)",
-  };
-  const pill = "inline-flex items-center gap-1 rounded-lg px-1 text-xs font-mono";
   const toggleBtn = (label: string, on: boolean, title: string, onClick: () => void) => (
-    <button type="button" onClick={onClick} aria-pressed={on} title={title}
-      className="inline-flex items-center rounded-lg px-2 text-xs font-mono font-bold te-pressable"
-      style={{ ...box, color: on ? "var(--orange)" : "var(--text-muted)" }}>
-      {label}
-    </button>
+    <button type="button" onClick={onClick} aria-pressed={on} title={title} className="tab-tool">{label}</button>
   );
+  const note = "inline-flex items-center px-2.5 text-xs font-bold";
 
   return (
     <>
-      <div className={pill} style={box}>
-        <button type="button" onClick={toggle} className={`${btn} gap-1.5 px-1.5 font-bold`} style={{ height: 22, color: "var(--orange)" }}
-          title={playing || loading ? "Зупинити таб" : "Відтворити таб"}>
+      <div className="tab-tools">
+        <button type="button" onClick={toggle} className="tab-tool tab-tool-main" title={playing || loading ? "Зупинити таб" : "Відтворити таб"}>
           {loading ? <><Square size={12} /> Завантаження…</> : playing ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Відтворити</>}
         </button>
         {playing && (
-          <span aria-live="polite" style={{ minWidth: 44, textAlign: "center", ...(count ? { color: "var(--orange)", fontWeight: 700 } : {}) }}>
+          <span aria-live="polite" className={`${note} justify-center tabular-nums`} style={{ minWidth: 52, color: count ? "var(--tool-on)" : "var(--text-muted)" }}>
             {count ?? `${Math.floor(col! / per) + 1}/${grid.bars}`}
           </span>
         )}
-        <button type="button" onClick={() => setManual(Math.max(20, bpm - 5))} className={btn} style={{ width: 20, height: 22 }} aria-label="Повільніше">
-          <Minus size={11} />
-        </button>
-        <span title="Темп, ударів за хвилину" style={{ minWidth: 22, textAlign: "center", color: "var(--text)" }}>{bpm}</span>
-        <button type="button" onClick={() => setManual(Math.min(240, bpm + 5))} className={btn} style={{ width: 20, height: 22 }} aria-label="Швидше">
-          <Plus size={11} />
-        </button>
       </div>
-      <div className={pill} style={box} role="group" aria-label="Темп у відсотках">
-        {TAB_SPEEDS.map((s) => {
-          const on = manual === null && prefs.speed === s;
-          return (
-            <button key={s} type="button" aria-pressed={on} title={`${s} % від темпу табу`}
-              onClick={() => { setManual(null); setPrefs({ speed: s }); }}
-              className={`${btn} px-1 font-bold`} style={{ height: 22, color: on ? "var(--orange)" : "var(--text-muted)" }}>
-              {s}%
-            </button>
-          );
-        })}
+      <div className="tab-tools" role="group" aria-label="Темп">
+        <button type="button" onClick={() => setManual(Math.max(20, bpm - 5))} className="tab-tool" style={{ padding: 0 }} aria-label="Повільніше"><Minus size={12} /></button>
+        <span title="Темп, ударів за хвилину" className="inline-flex items-center justify-center text-xs font-bold tabular-nums" style={{ minWidth: 26, color: "var(--text)" }}>{bpm}</span>
+        <button type="button" onClick={() => setManual(Math.min(240, bpm + 5))} className="tab-tool" style={{ padding: 0 }} aria-label="Швидше"><Plus size={12} /></button>
       </div>
-      {toggleBtn("Відлік", prefs.countIn, "Один такт клацань перед стартом", () => setPrefs({ countIn: !prefs.countIn }))}
-      {toggleBtn("Метроном", prefs.metronome, "Клацання на кожну долю", () => setPrefs({ metronome: !prefs.metronome }))}
-      {toggleBtn("Петля", picking || range !== null, "Повторювати вибрані такти", onToggleLoop)}
+      <div className="tab-tools" role="group" aria-label="Темп у відсотках">
+        {TAB_SPEEDS.map((s) => (
+          <button key={s} type="button" aria-pressed={manual === null && prefs.speed === s} title={`${s} % від темпу табу`}
+            onClick={() => { setManual(null); setPrefs({ speed: s }); }} className="tab-tool">
+            {s}%
+          </button>
+        ))}
+      </div>
+      <div className="tab-tools">
+        {toggleBtn("Відлік", prefs.countIn, "Один такт клацань перед стартом", () => setPrefs({ countIn: !prefs.countIn }))}
+        {toggleBtn("Метроном", prefs.metronome, "Клацання на кожну долю", () => setPrefs({ metronome: !prefs.metronome }))}
+        {toggleBtn("Петля", picking || range !== null, "Повторювати вибрані такти", onToggleLoop)}
+      </div>
       {picking ? (
-        <span role="status" className={`${pill} px-2`} style={{ ...box, color: "var(--text)" }}>
+        <span role="status" className={`tab-tools ${note}`} style={{ color: "var(--text)" }}>
           {range ? `Від такту ${range[0] + 1}. Торкніться останнього` : "Торкніться першого такту"}
         </span>
       ) : range && (
-        <span className={`${pill} pl-2`} style={{ ...box, color: "var(--text)" }}>
-          {range[0] === range[1] ? `Такт ${range[0] + 1}` : `Такти ${range[0] + 1}–${range[1] + 1}`}
-          <button type="button" onClick={onToggleLoop} aria-label="Зняти петлю" className={btn} style={{ width: 20, height: 22 }}>
-            <X size={12} />
-          </button>
-        </span>
+        <div className="tab-tools">
+          <span className={`${note} pr-1`} style={{ color: "var(--text)" }}>{range[0] === range[1] ? `Такт ${range[0] + 1}` : `Такти ${range[0] + 1}–${range[1] + 1}`}</span>
+          <button type="button" onClick={onToggleLoop} aria-label="Зняти петлю" className="tab-tool" style={{ padding: 0 }}><X size={12} /></button>
+        </div>
       )}
     </>
   );
