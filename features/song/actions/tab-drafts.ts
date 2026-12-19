@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseLyricsWithChords } from "../lib/parseLyrics";
 import { serializeSections } from "../lib/serialize-sections";
-import { TAB_DRAFT_LABELS } from "../lib/tab-drafts";
+import { TAB_DRAFT_LABELS, type TabDraftQuality } from "../lib/tab-drafts";
 
 // Machine-made tab drafts: nothing here touches a song until an admin
 // approves the draft (see supabase/migrations/039_tab_drafts.sql).
@@ -27,21 +27,12 @@ async function requireAdmin(): Promise<string> {
   return user.id;
 }
 
-/** «1:05» or «65» → seconds; empty or unreadable → null. */
-function seconds(v: FormDataEntryValue | null): number | null {
-  const s = typeof v === "string" ? v.trim() : "";
-  if (!s) return null;
-  const m = s.match(/^(?:(\d{1,3}):)?(\d{1,4})$/);
-  if (!m) return null;
-  return Number(m[1] ?? 0) * 60 + Number(m[2]);
-}
-
-const label = (v: FormDataEntryValue | null) =>
+const label = (v: unknown) =>
   TAB_DRAFT_LABELS.find((l) => l === v) ?? TAB_DRAFT_LABELS[0];
 
 export interface TabSongHit { id: string; slug: string; title: string; artist: string }
 
-/** Song picker of «Згенерувати нову»: published and draft songs by title or artist. */
+/** Song picker of «Розібрати пісню»: published and draft songs by title or artist. */
 export async function searchSongsForTab(q: string): Promise<TabSongHit[]> {
   await requireAdmin();
   // Letters, digits and spaces only: the term goes into a PostgREST or() filter.
@@ -58,32 +49,46 @@ export async function searchSongsForTab(q: string): Promise<TabSongHit[]> {
   return (data ?? []) as TabSongHit[];
 }
 
-/** «Згенерувати нову»: puts a request into the queue for the transcription worker. */
-export async function requestTabDraft(formData: FormData) {
-  const adminId = await requireAdmin();
-  const songId = uuid(formData.get("songId"), "ID пісні");
-  const audioUrl = ((formData.get("audioUrl") as string) ?? "").trim();
-  let parsedUrl: URL | null = null;
-  try { parsedUrl = new URL(audioUrl); } catch { /* handled below */ }
-  if (!parsedUrl || parsedUrl.protocol !== "https:") throw new Error("Посилання на аудіо має починатися з https://");
-  const start = seconds(formData.get("start"));
-  const end = seconds(formData.get("end"));
-  if (start !== null && end !== null && end <= start) throw new Error("Кінець уривка має бути пізніше за початок");
+/** Chords of a song and of its sections, for the transcription; null if there is no such song. */
+export async function getSongChordsForTab(songId: string): Promise<{ chords: string[]; sections: string[][] } | null> {
+  await requireAdmin();
+  const { data } = await createAdminClient().from("songs").select("chords, sections").eq("id", uuid(songId, "ID пісні")).single();
+  if (!data) return null;
+  const raw = (data.sections as { raw?: unknown } | null)?.raw;
+  const sections = typeof raw === "string" ? parseLyricsWithChords(raw).sections : [];
+  return {
+    chords: (data.chords as string[] | null) ?? [],
+    sections: sections.map((s) => s.lines.flatMap((l) => l.chords.map((c) => c.chord))),
+  };
+}
 
-  const admin = createAdminClient();
-  const { error } = await admin.from("tab_drafts").insert({
+/** «Зберегти чернетку»: a tab transcribed in the admin's browser, to wait for approval. */
+export async function createTabDraft(input: { songId: string; label: string; tabText: string; start: number; end: number; quality: TabDraftQuality }): Promise<{ error?: string }> {
+  const adminId = await requireAdmin();
+  const songId = uuid(input.songId, "ID пісні");
+  const tabText = String(input.tabText).replace(/\r\n/g, "\n").trim();
+  const sectionLabel = label(input.label);
+  if (tabText.length > 20_000 || !parseLyricsWithChords(`${sectionLabel}:\n${tabText}`).sections.some((s) => s.tab)) return { error: "У тексті немає табу з шести струн." };
+  const sec = (v: unknown) => (typeof v === "number" && v >= 0 && v < 3600 ? Math.round(v * 10) / 10 : null);
+  const { playable, notes } = input.quality ?? {};
+
+  const { error } = await createAdminClient().from("tab_drafts").insert({
     song_id: songId,
-    status: "queued",
-    label: label(formData.get("label")),
-    audio_url: parsedUrl.toString(),
-    start_sec: start,
-    end_sec: end,
-    note: ((formData.get("note") as string) ?? "").trim().slice(0, 500) || null,
+    status: "ready",
+    label: sectionLabel,
+    tab_text: tabText,
+    start_sec: sec(input.start),
+    end_sec: sec(input.end),
+    quality: { playable: String(playable ?? "").slice(0, 100), notes: (Array.isArray(notes) ? notes : []).slice(0, 20).map((n) => String(n).slice(0, 200)) },
     requested_by: adminId,
   });
-  if (error) throw new Error(`Не вдалося додати в чергу: ${error.message}`);
+  if (error) {
+    // PostgREST and Postgres for «no such table».
+    const missing = error.code === "PGRST205" || error.code === "42P01";
+    return { error: missing ? "Чернетку поки нікуди зберегти: у базі ще немає таблиці чернеток (міграція 039)." : `Не вдалося зберегти: ${error.message}` };
+  }
   revalidatePath("/admin/tabs");
-  redirect("/admin/tabs?done=queued");
+  return {};
 }
 
 /** «Зберегти правки»: the reviewer's corrected text, still waiting for approval. */

@@ -7,15 +7,15 @@ import { PageHeader } from "@/shared/components/PageHeader";
 import { BackButton } from "@/shared/components/BackButton";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { rejectTabDraft, reopenTabDraft } from "@/features/song/actions/tab-drafts";
+import { createTabDraft, getSongChordsForTab, rejectTabDraft, reopenTabDraft, searchSongsForTab } from "@/features/song/actions/tab-drafts";
 import type { TabDraft } from "@/features/song/lib/tab-drafts";
 import { DraftCard } from "./DraftCard";
-import { NewDraftForm } from "./NewDraftForm";
+import { TranscribePanel } from "./TranscribePanel";
 
 export const metadata = { title: "Таби на погодження — Адмінка | Diez" };
 
 const DONE: Record<string, string> = {
-  queued: "Запит додано в чергу. Таб з'явиться в «Чекають погодження», коли його розберуть.",
+  transcribed: "Чернетку збережено. Вона чекає погодження нижче.",
   saved: "Правки збережено.",
   rejected: "Чернетку відхилено.",
 };
@@ -52,6 +52,8 @@ export default async function AdminTabsPage({ searchParams }: { searchParams: Pr
         subtitle="Згенерований таб потрапляє в пісню лише після того, як його прослухали й погодили тут"
       />
 
+      <TranscribePanel findSongs={searchSongsForTab} songChords={getSongChordsForTab} save={createTabDraft} />
+
       {error ? (
         <div className="te-surface p-6 text-sm" style={{ borderRadius: "1.25rem", color: "var(--text-mid)" }}>
           Таблиці чернеток ще немає в базі (міграція 039 не застосована).
@@ -66,15 +68,7 @@ export default async function AdminTabsPage({ searchParams }: { searchParams: Pr
             {ready.map((d) => <DraftCard key={d.id} draft={d} />)}
           </Group>
 
-          <div className="te-surface p-5 md:p-6 mb-10" style={{ borderRadius: "1.5rem" }}>
-            <h2 className="text-lg font-bold uppercase tracking-tighter mb-1" style={{ color: "var(--text)" }}>Згенерувати нову</h2>
-            <p className="text-sm mb-4" style={{ color: "var(--text-muted)" }}>
-              Найкраще виходить запис, де чути одну гітару перебором. Перевантажену гітару й повний гурт програма розбирає погано.
-            </p>
-            <NewDraftForm />
-          </div>
-
-          <Group title="У черзі" count={waiting.length} empty="Черга порожня.">
+          {waiting.length > 0 && <Group title="У черзі" count={waiting.length} empty="">
             {waiting.map((d) => (
               <Row key={d.id} draft={d}>
                 <span className="text-xs font-bold" style={{ color: d.status === "failed" ? "#dc3c3c" : "var(--text-muted)" }}>
@@ -88,7 +82,7 @@ export default async function AdminTabsPage({ searchParams }: { searchParams: Pr
                 )}
               </Row>
             ))}
-          </Group>
+          </Group>}
 
           <Group title="Розглянуті" count={closed.length} empty="Ще нічого не розглянуто.">
             {closed.slice(0, 60).map((d) => (

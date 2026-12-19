@@ -5,6 +5,9 @@ export const TAB_DRAFT_LABELS = ["Вступ", "Куплет", "Приспів",
 
 export type TabDraftStatus = "queued" | "processing" | "ready" | "failed" | "approved" | "rejected";
 
+/** What the program says about its own draft; shown on the review card. */
+export interface TabDraftQuality { playable: string; notes: string[] }
+
 export interface TabDraft {
   id: string;
   song_id: string;

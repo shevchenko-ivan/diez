@@ -16,7 +16,8 @@ export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen 
   fontSize: number;
   songChords: string[];
   wrapChord?: (name: string, node: ReactNode) => ReactNode;
-  onFullscreen: () => void;
+  /** Without it there is no full-screen button. */
+  onFullscreen?: () => void;
 }) {
   const [chordsOn, setChordsOn] = useTabChords();
   const hasChords = useMemo(() => tabHasChords(tab, songChords), [tab, songChords]);
@@ -86,21 +87,23 @@ export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen 
             </button>
           )}
           <TabPlayer tab={tab} onStep={onStep} picking={loop?.picking ?? false} range={loop?.range ?? null} onToggleLoop={toggleLoop} />
-          <button
-            type="button"
-            onClick={onFullscreen}
-            aria-label="Таби на весь екран"
-            className="inline-flex items-center justify-center rounded-lg te-pressable"
-            style={{
-              width: 28,
-              height: 28,
-              background: "var(--surface)",
-              border: "1px solid var(--border, rgba(0,0,0,0.1))",
-              color: "var(--text-muted)",
-            }}
-          >
-            <Maximize2 size={14} />
-          </button>
+          {onFullscreen && (
+            <button
+              type="button"
+              onClick={onFullscreen}
+              aria-label="Таби на весь екран"
+              className="inline-flex items-center justify-center rounded-lg te-pressable"
+              style={{
+                width: 28,
+                height: 28,
+                background: "var(--surface)",
+                border: "1px solid var(--border, rgba(0,0,0,0.1))",
+                color: "var(--text-muted)",
+              }}
+            >
+              <Maximize2 size={14} />
+            </button>
+          )}
         </div>
         <div
           ref={innerRef}
