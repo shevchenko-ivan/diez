@@ -118,6 +118,22 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
       },
+      // Program and model for /admin/tabs transcription: changed files get a
+      // new folder (features/song/transcribe/transcribe.ts).
+      {
+        source: "/transcribe/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+          // Internal tool files: nothing here belongs in a search index.
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      // The admin is internal. The pages carry meta robots too (app/admin/layout.tsx)
+      // and robots.ts disallows the path; the header covers non-HTML answers.
+      {
+        source: "/admin/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
       // Brand fonts. Vercel's default for public/ is max-age=0 + revalidate,
       // which costs every returning visitor a 304 round-trip BEFORE any text
       // paints — three of these are <link rel="preload">ed, so they sit right
