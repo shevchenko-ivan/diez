@@ -46,6 +46,22 @@ export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen 
     if (c) setOpen(true);
   };
 
+  // Loop: first tap marks one end, second the other. Kept with its tab, so it
+  // doesn't outlive a switch to another arrangement.
+  const [loopState, setLoopState] = useState<{ tab: string; picking: boolean; range: [number, number] | null } | null>(null);
+  const loop = loopState?.tab === tab ? loopState : null;
+  const pickBar = (bar: number) => {
+    const first = loop?.range?.[0];
+    setLoopState(first === undefined
+      ? { tab, picking: true, range: [bar, bar] }
+      : { tab, picking: false, range: [Math.min(first, bar), Math.max(first, bar)] });
+  };
+  const toggleLoop = () => {
+    if (loop) { setLoopState(null); return; }
+    setLoopState({ tab, picking: true, range: null });
+    setOpen(true); // every bar in reach
+  };
+
   const collapsed = tall && !open;
   return (
     <div className="mb-3">
@@ -69,7 +85,7 @@ export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen 
               Акорди
             </button>
           )}
-          <TabPlayer tab={tab} onStep={onStep} />
+          <TabPlayer tab={tab} onStep={onStep} picking={loop?.picking ?? false} range={loop?.range ?? null} onToggleLoop={toggleLoop} />
           <button
             type="button"
             onClick={onFullscreen}
@@ -102,7 +118,7 @@ export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen 
               : {}),
           }}
         >
-          <TabView tab={tab} fontSize={fontSize} cursor={cursor} showChords={chordsOn} songChords={songChords} wrapChord={wrapChord} bg="var(--surface)" />
+          <TabView tab={tab} fontSize={fontSize} cursor={cursor} loop={{ range: loop?.range ?? null, onPick: loop?.picking ? pickBar : undefined }} showChords={chordsOn} songChords={songChords} wrapChord={wrapChord} bg="var(--surface)" />
         </div>
       </div>
       {tall && (

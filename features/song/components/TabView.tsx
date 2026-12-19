@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { detectBar, matchSongChords, parseChordLine, type BarChords, type BarNote } from "@/features/song/lib/tab-chords";
 
 /**
@@ -236,7 +236,8 @@ function wrapRanges(lines: ParsedLine[], maxCols: number): [number, number][] {
     if (curStart !== null) { ranges.push([curStart, curEnd]); curStart = null; }
   };
   for (const [ms, me] of measures) {
-    if (me - ms > maxCols) {
+    // One column over is just the closing bar line: the spare cell holds it.
+    if (me - ms > maxCols + 1) {
       // A single measure wider than the screen (or a bar-less riff) — flush what
       // we have, then hard-split it into screen-width chunks so nothing ever
       // needs sideways scrolling. The break isn't at a bar, but it fits.
@@ -325,6 +326,10 @@ function barsIn(lines: ParsedLine[]): number {
 
 export interface TabCursor { bar: number; step: number; per: number }
 
+/** Bars chosen for the loop, and choosing them: onPick is set only while the
+ *  visitor is picking, so bars don't catch taps otherwise. */
+export interface TabLoopView { range: [number, number] | null; onPick?: (bar: number) => void }
+
 // One tab block (label + optional chord row + string rows). Measures its own
 // available width and, on a narrow screen, wraps each system onto new lines at
 // bar boundaries so a wide tab fits without sideways scrolling. On a wide
@@ -337,6 +342,7 @@ function TabBlock({
   rowH,
   barOffset = 0,
   cursor = null,
+  loop,
   wrapChord,
 }: {
   label: string | null;
@@ -348,6 +354,7 @@ function TabBlock({
   /** Bars in the blocks above — the cursor's bar counts across blocks. */
   barOffset?: number;
   cursor?: TabCursor | null;
+  loop?: TabLoopView;
   wrapChord?: (name: string, node: ReactNode) => ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -421,6 +428,12 @@ function TabBlock({
       n += bars.length;
     });
   }
+  // Bars per system with their number in the whole tab, for the loop.
+  const numbered: { bar: number; a: number; b: number }[][] = [];
+  if (loop?.range || loop?.onPick) {
+    let n = barOffset;
+    for (const sysLines of systems) numbered.push(systemBars(sysLines).map(([a, b]) => ({ bar: n++, a, b })));
+  }
   const curNow = cur as { sys: number; col: number; barInBlock: number } | null;
   const activeKey = curNow ? `${curNow.sys}` : "";
   useEffect(() => {
@@ -469,6 +482,29 @@ function TabBlock({
               const lit = here ? inSlice.filter((p) => p.bar === curNow!.barInBlock && p.col <= curNow!.col).pop() : undefined;
               return (
                 <div key={ri} ref={here ? activeRef : undefined} style={{ marginTop: ri === 0 ? 0 : Math.round(rowH * 0.8), position: "relative" }}>
+                  {charW > 0 && (numbered[sysIndex] ?? []).filter((m) => m.a < end && m.b > start).map(({ bar, a, b }) => {
+                    const on = !!loop?.range && bar >= loop.range[0] && bar <= loop.range[1];
+                    if (!on && !loop?.onPick) return null;
+                    const from = Math.max(a, start);
+                    // Up to and over the bar line, so neighbours join up.
+                    const to = Math.min(b + 1, end);
+                    const box: CSSProperties = {
+                      position: "absolute",
+                      top: 0,
+                      bottom: 0,
+                      left: (padCols + from - start) * charW,
+                      width: (to - from) * charW,
+                      background: on ? "color-mix(in srgb, var(--orange) 14%, transparent)" : "transparent",
+                    };
+                    return loop?.onPick ? (
+                      <button key={bar} type="button" data-tab-bar={bar + 1} aria-label={`Такт ${bar + 1}`} aria-pressed={on}
+                        onClick={() => loop.onPick!(bar)}
+                        className="hover:outline hover:outline-1 hover:outline-[var(--orange)]"
+                        style={{ ...box, zIndex: 1, borderRadius: 4, cursor: "pointer" }} />
+                    ) : (
+                      <div key={bar} aria-hidden data-tab-loop={bar + 1} style={{ ...box, pointerEvents: "none" }} />
+                    );
+                  })}
                   {here && charW > 0 && (
                     <div
                       aria-hidden
@@ -523,6 +559,7 @@ export function TabView({
   tab,
   fontSize = 12,
   cursor = null,
+  loop,
   showChords = true,
   songChords = [],
   wrapChord,
@@ -531,6 +568,8 @@ export function TabView({
   fontSize?: number;
   /** Step being played (bar counted across the whole tab), or null. */
   cursor?: TabCursor | null;
+  /** Loop highlight and bar picking. */
+  loop?: TabLoopView;
   /** Chord names over the bars. */
   showChords?: boolean;
   /** The song's chords: names detected from notes must be among them. */
@@ -568,7 +607,7 @@ export function TabView({
       {parsedBlocks.map(({ label, chords, lines, at }, bi) =>
         lines.length === 0 ? null : (
           <TabBlock key={bi} label={label} chords={showChords ? blockChords(chords, splitSystems(lines), songChords) : null} lines={lines} fontSize={fontSize} rowH={rowH}
-            barOffset={at} cursor={cursor} wrapChord={wrapChord} />
+            barOffset={at} cursor={cursor} loop={loop} wrapChord={wrapChord} />
         ),
       )}
     </div>

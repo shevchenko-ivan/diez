@@ -100,9 +100,10 @@ export function playStroke(audioCtx: AudioContext, stroke: Stroke) {
  *
  * `accent=true` is the downbeat (beat 1 of the bar) — higher pitch and a
  * little louder. Other beats are a softer woodblock-style tick.
+ * `at` schedules it on the audio clock (default: now); `level` scales it.
  */
-export function playMetronomeClick(audioCtx: AudioContext, accent: boolean) {
-  const t0 = audioCtx.currentTime;
+export function playMetronomeClick(audioCtx: AudioContext, accent: boolean, at?: number, level = 1) {
+  const t0 = at ?? audioCtx.currentTime;
   const dur = 0.06;
 
   // Pitched layer (triangle = more harmonics than sine, easier to hear over
@@ -111,7 +112,7 @@ export function playMetronomeClick(audioCtx: AudioContext, accent: boolean) {
   const oscG = audioCtx.createGain();
   osc.type = "triangle";
   osc.frequency.value = accent ? 2200 : 1500;
-  const oscPeak = accent ? 0.45 : 0.3;
+  const oscPeak = (accent ? 0.45 : 0.3) * level;
   oscG.gain.setValueAtTime(0.0001, t0);
   oscG.gain.exponentialRampToValueAtTime(oscPeak, t0 + 0.002);
   oscG.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -134,7 +135,7 @@ export function playMetronomeClick(audioCtx: AudioContext, accent: boolean) {
   bp.frequency.value = accent ? 4000 : 3000;
   bp.Q.value = 1.2;
   const noiseG = audioCtx.createGain();
-  const noisePeak = accent ? 0.35 : 0.25;
+  const noisePeak = (accent ? 0.35 : 0.25) * level;
   noiseG.gain.setValueAtTime(noisePeak, t0);
   noiseG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.025);
   noise.connect(bp);

@@ -1,5 +1,6 @@
 // Plays a TabGrid: one Karplus–Strong pluck per note, stepping through the
 // grid at the tempo. Shared by the admin tab builder and the song page.
+import { playMetronomeClick } from "@/features/song/lib/strumming-audio";
 import { barOrder, cellKey, stepsPerBar, type TabGrid } from "@/features/song/lib/tab-grid";
 
 /** Open strings, high e first (the grid's string order). */
@@ -38,39 +39,108 @@ export function tabAudioContext(): AudioContext | null {
 }
 
 /** Plays the step's notes. */
-export function playStep(ac: AudioContext, g: TabGrid, c: number) {
+export function playStep(ac: AudioContext, g: TabGrid, c: number, at = ac.currentTime + 0.02) {
   for (let s = 0; s < 6; s++) {
     const f = parseInt(g.notes[cellKey(c, s)] ?? "", 10);
-    if (!Number.isNaN(f)) pluck(ac, OPEN_HZ[s] * 2 ** (f / 12), ac.currentTime + 0.02);
+    if (!Number.isNaN(f)) pluck(ac, OPEN_HZ[s] * 2 ** (f / 12), at);
   }
+}
+
+const AHEAD = 0.1; // seconds of sound scheduled in advance
+const CLICK_LEVEL = 0.6; // metronome sits a little under the guitar
+
+export interface PlayOptions {
+  /** Start over at the end instead of stopping. */
+  loop?: boolean;
+  /** Bars [first, last] to play round and round as written (repeat signs
+   *  ignored), or null for the whole tab. Read every step. */
+  range?: () => [number, number] | null;
+  /** One bar of clicks before the first note. */
+  countIn?: boolean;
+  /** Click on every beat. Read every step. */
+  metronome?: () => boolean;
+  /** Count-in beat (1, 2, …) being heard, null once the tab starts. */
+  onCount?: (beat: number | null) => void;
 }
 
 /** Steps through the grid at `bpm` (repeated bars twice), calling
  *  onStep(column) each step; at the end it loops when `loop`, otherwise stops
- *  and calls onStep(null). Returns a stop function. */
+ *  and calls onStep(null). Notes and clicks are scheduled on the audio clock,
+ *  so they can't drift apart. Returns a stop function. */
 export function playGrid(
   g: TabGrid,
   bpm: () => number,
   onStep: (c: number | null) => void,
-  { loop = false }: { loop?: boolean } = {},
+  { loop = false, range, countIn = false, metronome, onCount }: PlayOptions = {},
 ): (() => void) | null {
   const ac = tabAudioContext();
   if (!ac) return null;
   const per = stepsPerBar(g);
-  const cols = barOrder(g).flatMap((m) => Array.from({ length: per }, (_, i) => m * per + i));
+  const perBeat = per / g.beats;
+  const written = barOrder(g);
+  const colsOf = (bars: number[]) => bars.flatMap((m) => Array.from({ length: per }, (_, i) => m * per + i));
+
+  let rangeKey = "";
+  let cols = colsOf(written);
   let k = 0;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const tick = () => {
-    if (k >= cols.length) {
-      if (!loop) { onStep(null); timer = null; return; }
-      k = 0;
-    }
-    onStep(cols[k]);
-    playStep(ac, g, cols[k]);
-    k++;
-    // Read the tempo every step so a change takes effect at once.
-    timer = setTimeout(tick, (60 / bpm() / g.step) * 1000);
+  // Picks up a range set or cleared while playing: stay where we are if that
+  // column is still in, else go to the start of the new range.
+  const syncRange = () => {
+    const r = range?.() ?? null;
+    const key = r ? r.join("-") : "";
+    if (key === rangeKey) return;
+    rangeKey = key;
+    const here = cols[k] ?? cols[0];
+    const bars = r ? written.filter((m, i) => m >= r[0] && m <= r[1] && written.indexOf(m) === i) : written;
+    cols = colsOf(bars.length ? bars : written);
+    k = Math.max(0, cols.indexOf(here));
   };
-  tick();
-  return () => { if (timer) clearTimeout(timer); timer = null; };
+
+  let next = ac.currentTime + 0.05;
+  let count = countIn ? 0 : g.beats;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const shown = new Set<ReturnType<typeof setTimeout>>();
+  // Screen updates wait for the moment the sound is heard.
+  const show = (at: number, fn: () => void) => {
+    const t = setTimeout(() => { shown.delete(t); fn(); }, Math.max(0, (at - ac.currentTime) * 1000));
+    shown.add(t);
+  };
+
+  const pump = () => {
+    // A sleeping tab falls behind: carry on from now, don't rush to catch up.
+    if (next < ac.currentTime) next = ac.currentTime + 0.02;
+    while (next < ac.currentTime + AHEAD) {
+      const at = next;
+      const stepSec = 60 / bpm() / g.step;
+      syncRange();
+      if (count < g.beats) {
+        const beat = ++count;
+        playMetronomeClick(ac, beat === 1, at, CLICK_LEVEL);
+        show(at, () => { if (beat === 1) onStep(cols[0]); onCount?.(beat); });
+        next += stepSec * perBeat;
+        continue;
+      }
+      if (k >= cols.length) {
+        if (!loop && !rangeKey) {
+          show(at, () => onStep(null));
+          timer = null;
+          return;
+        }
+        k = 0;
+      }
+      const c = cols[k++];
+      playStep(ac, g, c, at);
+      if (metronome?.() && c % perBeat === 0) playMetronomeClick(ac, c % per === 0, at, CLICK_LEVEL);
+      show(at, () => { onCount?.(null); onStep(c); });
+      next += stepSec;
+    }
+    timer = setTimeout(pump, 25);
+  };
+  pump();
+  return () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    shown.forEach(clearTimeout);
+    shown.clear();
+  };
 }
