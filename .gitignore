@@ -67,6 +67,3 @@ next-env.d.ts
 .dev.vars*
 !.dev.vars.example
 cloudflare-env.d.ts
-
-# models for /admin/tabs (features/song/transcribe/model-files.ts): too big for git
-/public/transcribe/

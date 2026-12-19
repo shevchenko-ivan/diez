@@ -1,4 +1,4 @@
-// Guitar stem -> candidate notes: the transcription model and its decoding
+// Sound -> candidate notes: the transcription model and its decoding
 // (port of basic-pitch's inference and note creation, Apache-2.0).
 import type { Candidate, Frames } from "./notes-to-tab";
 import type { Ort, Session } from "./runtime";

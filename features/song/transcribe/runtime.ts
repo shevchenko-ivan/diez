@@ -1,5 +1,5 @@
-// The little of onnxruntime-web (MIT) this folder uses. The library itself is
-// downloaded with the models (model-files.ts), not bundled with the site.
+// The little of onnxruntime-web (MIT) this folder uses. The library is served
+// from public/transcribe, see LICENSES.txt there.
 export interface Tensor { data: Float32Array; dispose(): void }
 export interface Session {
   inputNames: string[];
@@ -9,5 +9,5 @@ export interface Session {
 export interface Ort {
   Tensor: new (type: "float32", data: Float32Array, dims: number[]) => Tensor;
   InferenceSession: { create(model: Uint8Array, options: { executionProviders: string[] }): Promise<Session> };
-  env: { logLevel: string; wasm: { wasmBinary?: ArrayBufferLike; wasmPaths?: { mjs: string } } };
+  env: { logLevel: string; wasm: { wasmPaths?: string } };
 }

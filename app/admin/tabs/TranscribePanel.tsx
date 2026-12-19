@@ -11,11 +11,14 @@ import { Stop, transcribe, type Progress, type Transcribed } from "@/features/so
 
 /** What is said at every stage, and the stretch of the bar it takes (percent). */
 const STAGES: Record<Progress["stage"], [text: string, from: number, to: number]> = {
-  read: ["Читаю аудіофайл", 0, 2],
-  model: ["Готую модель. Першого разу вона завантажується", 2, 10],
-  separate: ["Відокремлюю гітару", 10, 78],
-  notes: ["Слухаю ноти", 78, 88],
-  tab: ["Складаю таб", 88, 100],
+  read: ["Читаю аудіофайл", 0, 5],
+  program: ["Готую програму. Першого разу вона завантажується", 5, 10],
+  notes: ["Слухаю ноти", 10, 70],
+  tab: ["Складаю таб", 70, 100],
+};
+const WAYS: Record<Transcribed["way"], [name: string, about: string]> = {
+  side: ["Різниця каналів", "Програма відняла правий канал від лівого, щоб послабити голос, бас і барабани."],
+  mix: ["Запис як є", "Програма слухала весь запис без обробки."],
 };
 const RED = "#dc3c3c";
 const muted = { color: "var(--text-muted)" };
@@ -28,9 +31,9 @@ interface Props {
 }
 
 /**
- * «Розібрати пісню»: a recording becomes a draft tab in this browser. The
- * audio is never uploaded; only the finished tab goes to the server, and only
- * on «Зберегти чернетку».
+ * «Розібрати пісню»: a recording becomes two draft tabs in this browser, the
+ * admin listens and keeps the better one. The audio is never uploaded; only the
+ * chosen tab goes to the server, and only on «Зберегти чернетку».
  */
 export function TranscribePanel({ findSongs, songChords, save }: Props) {
   const router = useRouter();
@@ -40,7 +43,8 @@ export function TranscribePanel({ findSongs, songChords, save }: Props) {
   const [chords, setChords] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [result, setResult] = useState<Transcribed | null>(null);
+  const [result, setResult] = useState<{ drafts: Transcribed[]; mono: boolean } | null>(null);
+  const [n, setN] = useState(0);
   const [label, setLabel] = useState<string>(TAB_DRAFT_LABELS[0]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -51,13 +55,14 @@ export function TranscribePanel({ findSongs, songChords, save }: Props) {
     if (!file || !song) return;
     const ac = (abort.current = new AbortController());
     setError("");
-    setProgress({ stage: "read", part: 0, slow: false });
+    setProgress({ stage: "read", part: 0 });
     try {
       const known = await songChords(song.id);
       if (!known) throw new Stop("Не вдалося отримати акорди пісні. Спробуй ще раз.");
       ac.signal.throwIfAborted();
       const r = await transcribe(file, known, setProgress, ac.signal);
       setChords(known.chords);
+      setN(0);
       setResult(r);
     } catch (e) {
       if (!ac.signal.aborted) setError(e instanceof Stop ? e.message : "Розбір зупинився. Закрий зайві вкладки й спробуй ще раз.");
@@ -65,11 +70,12 @@ export function TranscribePanel({ findSongs, songChords, save }: Props) {
     setProgress(null);
   };
 
+  const draft = result?.drafts[n];
   const keep = async () => {
-    if (!result || !song) return;
+    if (!draft || !song) return;
     setSaving(true);
     setError("");
-    const r = await save({ songId: song.id, label, tabText: result.text, start: result.start, end: result.end, quality: result.quality }).catch(() => ({ error: "Чернетка не збереглася. Спробуй ще раз." }));
+    const r = await save({ songId: song.id, label, tabText: draft.text, start: draft.start, end: draft.end, quality: draft.quality }).catch(() => ({ error: "Чернетка не збереглася. Спробуй ще раз." }));
     setSaving(false);
     if (r.error) return setError(r.error);
     dialog.current?.close();
@@ -81,7 +87,7 @@ export function TranscribePanel({ findSongs, songChords, save }: Props) {
   const close = () => { abort.current?.abort(); dialog.current?.close(); };
   const [text, from, to] = STAGES[progress?.stage ?? "read"];
   const percent = Math.round(from + (to - from) * (progress?.part ?? 0));
-  const tab = result && (parseLyricsWithChords(`Вступ:\n${result.text}`).sections.find((s) => s.tab)?.tab ?? "");
+  const tab = draft && (parseLyricsWithChords(`Вступ:\n${draft.text}`).sections.find((s) => s.tab)?.tab ?? "");
 
   return (
     <div className="te-surface p-5 md:p-6 mb-10" style={{ borderRadius: "1.5rem" }}>
@@ -93,9 +99,11 @@ export function TranscribePanel({ findSongs, songChords, save }: Props) {
         <button type="button" onClick={() => dialog.current?.showModal()} className="te-pill-btn" style={{ minHeight: 44, color: "var(--orange)" }}>Розібрати пісню</button>
       </div>
       <p className="text-xs mt-4" style={muted}>
-        Фільтр нот навчено на наборі{" "}
-        <a href="https://guitarset.weebly.com" target="_blank" rel="noopener noreferrer" className="underline">GuitarSet</a>,{" "}
-        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY 4.0</a>.
+        Ноти розпізнає{" "}
+        <a href="https://github.com/spotify/basic-pitch" target="_blank" rel="noopener noreferrer" className="underline">Basic Pitch</a> (Spotify, Apache 2.0). Фільтр нот навчено на наборі{" "}
+        <a href="https://doi.org/10.5281/zenodo.3371780" target="_blank" rel="noopener noreferrer" className="underline">GuitarSet</a>,{" "}
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY 4.0</a>.{" "}
+        <a href="/transcribe/v1/LICENSES.txt" target="_blank" className="underline">Усі ліцензії</a>
       </p>
 
       <dialog ref={dialog} aria-labelledby="transcribe-title"
@@ -113,15 +121,28 @@ export function TranscribePanel({ findSongs, songChords, save }: Props) {
               <div className="h-full transition-[width] duration-300" style={{ width: `${percent}%`, background: "var(--orange)" }} />
             </div>
             <p className="text-sm mt-3" style={muted}>
-              {progress.slow ? "Відеокарта недоступна, тому працює процесор. Це в кілька разів довше. " : ""}Не закривай цю вкладку до кінця розбору.
+              Не закривай цю вкладку до кінця розбору.
             </p>
             <div className="flex justify-end mt-4"><button type="button" onClick={() => abort.current?.abort()} className="te-pill-btn" style={{ minHeight: 44 }}>Скасувати</button></div>
           </div>
-        ) : result && tab !== null ? (
+        ) : result && draft && tab !== undefined ? (
           <div className="mt-2">
-            <p className="text-sm" style={muted}>Уривок {time(result.start)}–{time(result.end)}. {result.quality.playable}.</p>
-            {result.quality.notes.length > 0 && <ul className="text-sm mt-1 list-disc pl-5">{result.quality.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-            <div className="mt-4"><TabSection tab={tab} fontSize={12} songChords={chords} /></div>
+            {result.drafts.length > 1 ? (
+              <>
+                <p className="text-sm">Програма склала дві чернетки. Послухай обидві та збережи кращу.</p>
+                <div role="group" aria-label="Чернетка" className="flex flex-wrap gap-2 my-3">
+                  {result.drafts.map((d, i) => (
+                    <button key={d.way} type="button" aria-pressed={i === n} disabled={saving} onClick={() => { setN(i); setError(""); }} className="te-pill-btn" style={{ minHeight: 44, color: i === n ? "var(--orange)" : undefined }}>{WAYS[d.way][0]}</button>
+                  ))}
+                </div>
+                <p className="text-sm" style={muted}>{WAYS[draft.way][1]}</p>
+              </>
+            ) : (
+              <p className="text-sm">{result.mono ? "Це монозапис: лівий і правий канали однакові. Тому чернетка одна." : "Програма знайшла гітарну партію лише одним способом. Тому чернетка одна."}</p>
+            )}
+            <p className="text-sm mt-1" style={muted}>Уривок {time(draft.start)}–{time(draft.end)}. {draft.quality.playable}.</p>
+            {draft.quality.notes.length > 0 && <ul className="text-sm mt-1 list-disc pl-5">{draft.quality.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+            <div className="mt-4"><TabSection key={draft.way} tab={tab} fontSize={12} songChords={chords} /></div>
             <div className="flex items-end justify-between gap-4 flex-wrap mt-4">
               <label className="block">
                 <span className="block text-xs font-bold mb-1.5" style={muted}>Частина пісні</span>
@@ -133,14 +154,15 @@ export function TranscribePanel({ findSongs, songChords, save }: Props) {
               </div>
             </div>
             {error && <p role="alert" className="text-sm mt-3" style={{ color: RED }}>{error}</p>}
-            <p className="text-xs mt-3" style={muted}>Виправити таб можна після збереження. На сторінці пісні він з’явиться лише після погодження.</p>
+            <p className="text-xs mt-3" style={muted}>Перевір таб і поправ його після збереження. На сторінці пісні він з’явиться лише після погодження.</p>
           </div>
         ) : (
           <div className="mt-3 space-y-5">
             <ul className="text-sm list-disc pl-5 space-y-1" style={muted}>
-              <li>Потрібен комп’ютер із браузером Chrome або Edge. Встановлювати нічого не треба.</li>
-              <li>Першого разу браузер завантажить близько 90 МБ.</li>
+              <li>Найкраще виходить запис, де гітару добре чути: акустика, перебір. Повний гурт програма розбирає погано.</li>
+              <li>Результат — чернетка. Перевір її та поправ перед погодженням.</li>
               <li>Аудіофайл не залишає цей комп’ютер.</li>
+              <li>Потрібен комп’ютер із браузером Chrome або Edge. Першого разу він завантажить до 15 МБ.</li>
             </ul>
             <div>
               <h3 className="text-sm font-bold mb-2">Пісня</h3>
@@ -152,7 +174,7 @@ export function TranscribePanel({ findSongs, songChords, save }: Props) {
                 <FileAudio size={16} className="shrink-0 opacity-50" /><span className="truncate">{file ? file.name : "Вибрати файл"}</span>
                 <input type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg" className="sr-only" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(""); }} />
               </label>
-              <p className="text-xs mt-1.5" style={muted}>MP3, M4A або WAV, до 10 хвилин. Найкраще виходить запис, де чути одну гітару перебором.</p>
+              <p className="text-xs mt-1.5" style={muted}>MP3, M4A або WAV, до 10 хвилин.</p>
             </div>
             {error && <p role="alert" className="text-sm" style={{ color: RED }}>{error}</p>}
             <div className="flex justify-end"><button type="button" disabled={!file || !song} onClick={start} className="te-pill-btn disabled:opacity-50" style={{ minHeight: 44, color: "var(--orange)" }}>Почати розбір</button></div>
