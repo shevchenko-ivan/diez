@@ -405,3 +405,52 @@ export function tabTempo(tab: string): number | null {
   const n = m ? Number(m[1]) : NaN;
   return n >= 30 && n <= 300 ? n : null;
 }
+
+// ── Even bars for the screen ───────────────────────────────────────────────
+// The stored text widens a step for «12» or «2h», so bars differ by a column
+// or two and their lines don't meet down the page. For display every step of
+// the bar gets one width across all bars: the second character takes the dash
+// after the note, unless the next note on that string would touch it.
+
+export interface EvenTab {
+  /** Six string lines, high e first, without names. */
+  lines: string[];
+  /** Column of every step, counted through all bars. */
+  cols: number[];
+}
+
+/** Lays out the builder's own tab with equal bars; null for any other layout. */
+export function evenBars(contents: string[]): EvenTab | null {
+  if (contents.length !== 6) return null;
+  const g = decodeOwnAscii(contents.map((c) => c.replace(/\|\s*$/, "").split("|")));
+  if (!g) return null;
+  const per = stepsPerBar(g);
+  const cell = (m: number, i: number, s: number) => (i < per ? g.notes[cellKey(m * per + i, s)] ?? "" : "");
+  const widths = Array.from({ length: per }, (_, i) => {
+    let w = 2;
+    for (let m = 0; m < g.bars; m++) for (let s = 0; s < 6; s++) {
+      const v = cell(m, i, s);
+      const touches = /\d$/.test(v) && /^[\dx]/.test(cell(m, i + 1, s));
+      w = Math.max(w, v.length + (touches ? 1 : 0));
+    }
+    return w;
+  });
+  const starts = (m: number) => !!g.repeats?.some((r) => r[0] === m);
+  const ends = (m: number) => !!g.repeats?.some((r) => r[1] === m);
+  const all = Array.from({ length: g.bars }, (_, m) => m);
+  // Room for «:». The closing one takes the bar's last dash when it's free.
+  const lead = all.some(starts) ? 1 : 0;
+  const tail = all.some((m) => ends(m) && [0, 1, 2, 3, 4, 5].some((s) => cell(m, per - 1, s).length >= widths[per - 1])) ? 1 : 0;
+  const barWidth = lead + widths.reduce((a, b) => a + b, 0) + tail;
+
+  const lines = [0, 1, 2, 3, 4, 5].map((s) => all.map((m) => {
+    const body = widths.map((w, i) => cell(m, i, s).padEnd(w, "-")).join("");
+    const bar = (lead ? (starts(m) ? ":" : "-") : "") + body + "-".repeat(tail);
+    return ends(m) ? bar.slice(0, -1) + ":" : bar;
+  }).join("|") + "|");
+  const cols = all.flatMap((m) => {
+    let at = m * (barWidth + 1) + lead;
+    return widths.map((w) => { const c = at; at += w; return c; });
+  });
+  return { lines, cols };
+}

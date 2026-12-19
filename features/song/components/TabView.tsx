@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { detectBar, matchSongChords, parseChordLine, type BarChords, type BarNote } from "@/features/song/lib/tab-chords";
+import { evenBars } from "@/features/song/lib/tab-grid";
 
 /**
  * Guitar tablature renderer — classic monospace ASCII look.
@@ -108,6 +109,8 @@ interface ParsedLine {
   content: string;
   /** Repeat count parsed from a trailing "x2" / "х2" / "×2" on the line. */
   repeat?: number;
+  /** Column of every step, when the system was laid out with even bars. */
+  cols?: number[];
 }
 
 // Split a trailing repeat marker (" x2", " х2" cyrillic, " ×2") off the tab
@@ -120,6 +123,15 @@ function stripRepeat(content: string): { content: string; repeat?: number } {
   if (!m) return { content };
   return { content: m[1], repeat: Number(m[2]) };
 }
+// Equal bars down the page, for six-string tabs in the builder's layout.
+function evenSystems(lines: ParsedLine[]): ParsedLine[] {
+  if (!lines.length) return lines;
+  return splitSystems(lines).flatMap((sys) => {
+    const even = evenBars(sys.map((l) => l.content));
+    return even ? sys.map((l, i) => ({ ...l, content: even.lines[i], cols: even.cols })) : sys;
+  });
+}
+
 function parseTabBlock(block: string): { label: string | null; chords: BarChords | null; lines: ParsedLine[] } {
   const rows = block.split("\n");
   let label: string | null = null;
@@ -144,7 +156,7 @@ function parseTabBlock(block: string): { label: string | null; chords: BarChords
       label = row.trim();
     }
   }
-  return { label, chords, lines };
+  return { label, chords, lines: evenSystems(lines) };
 }
 
 /** A chord name at a content column of one system. `bar` counts in the block. */
@@ -423,7 +435,7 @@ function TabBlock({
       const bars = systemBars(sysLines);
       const k = cursor.bar - n;
       if (!cur && k >= 0 && k < bars.length) {
-        cur = { sys: si, col: stepColumn(sysLines, bars[k], cursor.step, cursor.per), barInBlock: cursor.bar - barOffset };
+        cur = { sys: si, col: sysLines[0].cols?.[k * cursor.per + cursor.step] ?? stepColumn(sysLines, bars[k], cursor.step, cursor.per), barInBlock: cursor.bar - barOffset };
       }
       n += bars.length;
     });
