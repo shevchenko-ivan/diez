@@ -1,5 +1,6 @@
-// Plays a TabGrid: one Karplus–Strong pluck per note, stepping through the
-// grid at the tempo. Shared by the admin tab builder and the song page.
+// Plays a TabGrid on a recorded guitar (a Karplus–Strong pluck if the
+// recordings can't be had), stepping through the grid at the tempo. Shared by the admin tab builder and the song page.
+import { guitarNow, loadGuitar, type GuitarVoice } from "@/features/song/lib/guitar-voice";
 import { playMetronomeClick } from "@/features/song/lib/strumming-audio";
 import { barOrder, cellKey, stepsPerBar, type TabGrid } from "@/features/song/lib/tab-grid";
 
@@ -39,14 +40,19 @@ export function tabAudioContext(): AudioContext | null {
 }
 
 /** Plays the step's notes. */
-export function playStep(ac: AudioContext, g: TabGrid, c: number, at = ac.currentTime + 0.02) {
-  for (let s = 0; s < 6; s++) {
-    const f = parseInt(g.notes[cellKey(c, s)] ?? "", 10);
-    if (!Number.isNaN(f)) pluck(ac, OPEN_HZ[s] * 2 ** (f / 12), at);
+export function playStep(ac: AudioContext, g: TabGrid, c: number, at = ac.currentTime + 0.02, guitar: GuitarVoice | null = null) {
+  let k = 0; // low strings first, a hair apart, as a hand plays them
+  for (let s = 5; s >= 0; s--) {
+    const cell = g.notes[cellKey(c, s)] ?? "";
+    const f = parseInt(cell, 10);
+    if (Number.isNaN(f)) continue;
+    if (guitar) guitar.play(ac, s, f, cell, at + 0.012 * k++);
+    else pluck(ac, OPEN_HZ[s] * 2 ** (f / 12), at);
   }
 }
 
 const AHEAD = 0.1; // seconds of sound scheduled in advance
+const LOAD_WAIT = 4000; // ms for the guitar recordings before the synth steps in
 const CLICK_LEVEL = 0.6; // metronome sits a little under the guitar
 
 export interface PlayOptions {
@@ -61,6 +67,8 @@ export interface PlayOptions {
   metronome?: () => boolean;
   /** Count-in beat (1, 2, …) being heard, null once the tab starts. */
   onCount?: (beat: number | null) => void;
+  /** True while the recordings load (first play only), then false. */
+  onLoading?: (loading: boolean) => void;
 }
 
 /** Steps through the grid at `bpm` (repeated bars twice), calling
@@ -71,7 +79,7 @@ export function playGrid(
   g: TabGrid,
   bpm: () => number,
   onStep: (c: number | null) => void,
-  { loop = false, range, countIn = false, metronome, onCount }: PlayOptions = {},
+  { loop = false, range, countIn = false, metronome, onCount, onLoading }: PlayOptions = {},
 ): (() => void) | null {
   const ac = tabAudioContext();
   if (!ac) return null;
@@ -96,7 +104,8 @@ export function playGrid(
     k = Math.max(0, cols.indexOf(here));
   };
 
-  let next = ac.currentTime + 0.05;
+  let guitar: GuitarVoice | null = null;
+  let next = 0;
   let count = countIn ? 0 : g.beats;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const shown = new Set<ReturnType<typeof setTimeout>>();
@@ -129,18 +138,39 @@ export function playGrid(
         k = 0;
       }
       const c = cols[k++];
-      playStep(ac, g, c, at);
+      playStep(ac, g, c, at, guitar);
       if (metronome?.() && c % perBeat === 0) playMetronomeClick(ac, c % per === 0, at, CLICK_LEVEL);
       show(at, () => { onCount?.(null); onStep(c); });
       next += stepSec;
     }
     timer = setTimeout(pump, 25);
   };
-  pump();
+  const begin = (v: GuitarVoice | null) => {
+    guitar = v;
+    next = ac.currentTime + 0.05;
+    pump();
+  };
+  let stopped = false;
+  const notes = Object.entries(g.notes).flatMap(([key, cell]) => {
+    const fret = parseInt(cell, 10);
+    return Number.isNaN(fret) ? [] : [{ string: Number(key.split(":")[1]), fret }];
+  });
+  const here = guitarNow(notes);
+  if (here) begin(here);
+  else {
+    onLoading?.(true);
+    void loadGuitar(notes, LOAD_WAIT).then((v) => {
+      if (stopped) return;
+      onLoading?.(false);
+      begin(v);
+    });
+  }
   return () => {
+    stopped = true;
     if (timer) clearTimeout(timer);
     timer = null;
     shown.forEach(clearTimeout);
     shown.clear();
+    guitar?.stop(ac);
   };
 }

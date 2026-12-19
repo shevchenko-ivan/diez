@@ -1,0 +1,8 @@
+Steel-string guitar, one recording per file. The file name is the MIDI note number.
+
+Source: Meta Steel Guitar, https://github.com/facebookincubator/Meta-open-sound
+License: CC0 1.0 Universal
+
+Changes: mixed to mono, silence before the note cut, tuning corrected to
+within a few cents, shortened to 4.6 s with a fade, peak level evened out,
+encoded as MP3.

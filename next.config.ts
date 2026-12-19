@@ -134,6 +134,13 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
       },
+      // Guitar notes for the tab player: a re-cut set gets a new folder name.
+      {
+        source: "/audio/:file*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
     ];
   },
   // /songs is cached (force-static); a search or a sort order needs a fresh
