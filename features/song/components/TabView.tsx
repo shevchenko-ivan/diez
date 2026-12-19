@@ -265,6 +265,39 @@ function wrapRanges(lines: ParsedLine[], maxCols: number): [number, number][] {
   return ranges.length > 0 ? ranges : [[0, L]];
 }
 
+/** The body's `font-size-adjust` enlarges a monospace font by about this much.
+ *  Safari applies it to some tabs and not to others, so tabs turn it off and
+ *  scale the size themselves: the measured size is then the drawn one. */
+const TAB_SCALE = 1.105;
+const TAB_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Courier New", monospace';
+
+/** Largest font size from `min` to `max` at which every bar of the tab stays on
+ *  one line of `width` px; when none does, at which a half (a third…) of it does. */
+export function sizeForWholeBars(tabs: string[], width: number, min: number, max: number): number {
+  const cols = Math.max(1, ...tabs.flatMap((t) => t.split(/\n{2,}/)).flatMap((b) => {
+    const { lines } = parseTabBlock(b);
+    const pad = lines[0]?.name ? lines[0].name.length + 1 : 0;
+    // + its closing bar line, as in wrapRanges.
+    return splitSystems(lines).flatMap((sys) => systemBars(sys).map(([s, e]) => e - s + 1 + pad));
+  }));
+  // Measured at every size: SF Mono is wider, relative to its size, when small.
+  const span = document.createElement("span");
+  span.style.cssText = `position:absolute;visibility:hidden;white-space:pre;letter-spacing:0;font-size-adjust:none;font-family:${TAB_FONT}`;
+  span.textContent = "0".repeat(40);
+  document.body.appendChild(span);
+  const fits: [size: number, cells: number][] = [];
+  for (let size = max; size >= min; size--) {
+    span.style.fontSize = `${size * TAB_SCALE}px`;
+    fits.push([size, Math.floor(width / (span.getBoundingClientRect().width / 40))]);
+  }
+  span.remove();
+  for (let parts = 1; parts <= 4; parts++) {
+    const hit = fits.find(([, cells]) => cells >= Math.ceil(cols / parts) + (parts > 1 ? 3 : 0));
+    if (hit) return hit[0];
+  }
+  return min;
+}
+
 // How many string rows make one tab "system", so stacked measures get a gap
 // between them. Detects the repeating period of the string-name sequence (e.g.
 // [E,H,G,D,A,E] repeated → 6). Robust when the top and bottom strings share a
@@ -609,8 +642,9 @@ export function TabView({
   return (
     <div
       style={{
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Courier New", monospace',
-        fontSize,
+        fontFamily: TAB_FONT,
+        fontSizeAdjust: "none",
+        fontSize: fontSize * TAB_SCALE,
         lineHeight: 1,
         fontWeight: 400,
         fontVariantNumeric: "tabular-nums",

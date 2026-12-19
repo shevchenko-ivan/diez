@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Minus, Play, Plus, Square, X } from "lucide-react";
+import { ChevronDown, Play, Square, X } from "lucide-react";
 import { parseTabText, stepsPerBar, tabTempo } from "@/features/song/lib/tab-grid";
 import { playGrid } from "@/features/song/lib/tab-audio";
 import { TAB_SPEEDS, useTabPlayPrefs } from "@/shared/hooks/useTabPlayPrefs";
@@ -33,9 +33,8 @@ export function TabPlayer({ tab, onStep, picking, range, onToggleLoop }: {
 }) {
   const grid = useMemo(() => parseTabText(tab)?.grid ?? null, [tab]);
   const [prefs, setPrefs] = useTabPlayPrefs();
-  // Tempo set with −/+; choosing a percentage drops it.
-  const [manual, setManual] = useState<number | null>(null);
-  const bpm = manual ?? Math.round(((tabTempo(tab) ?? 80) * prefs.speed) / 100);
+  const bpmAt = (speed: number) => Math.round(((tabTempo(tab) ?? 80) * speed) / 100);
+  const bpm = bpmAt(prefs.speed);
   const [col, setCol] = useState<number | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
@@ -97,19 +96,13 @@ export function TabPlayer({ tab, onStep, picking, range, onToggleLoop }: {
           {count ?? `${Math.floor(col! / per) + 1}/${grid.bars}`}
         </span>
       )}
-      <div className="inline-flex items-center gap-1" role="group" aria-label="Темп">
-        <button type="button" onClick={() => setManual(Math.max(20, bpm - 5))} className="tab-tool tab-tool-icon" aria-label="Повільніше"><Minus size={12} /></button>
-        <span title="Темп, ударів за хвилину" className="text-xs font-bold text-center tabular-nums" style={{ minWidth: 26, color: "var(--text)" }}>{bpm}</span>
-        <button type="button" onClick={() => setManual(Math.min(240, bpm + 5))} className="tab-tool tab-tool-icon" aria-label="Швидше"><Plus size={12} /></button>
-      </div>
-      <div className="inline-flex gap-1.5" role="group" aria-label="Темп у відсотках">
-        {TAB_SPEEDS.map((s) => (
-          <button key={s} type="button" aria-pressed={manual === null && prefs.speed === s} title={`${s} % від темпу табу`}
-            onClick={() => { setManual(null); setPrefs({ speed: s }); }} className="tab-tool">
-            {s}%
-          </button>
-        ))}
-      </div>
+      {/* A native list under the button: the phone shows its own picker. */}
+      <label className="tab-tool tab-tool-select" data-on={prefs.speed !== 100 || undefined} title="Темп: ударів за хвилину">
+        Темп {bpm} <ChevronDown size={12} />
+        <select aria-label="Темп" value={prefs.speed} onChange={(e) => setPrefs({ speed: Number(e.target.value) })}>
+          {TAB_SPEEDS.map((s) => <option key={s} value={s}>{`${s} % — ${bpmAt(s)} уд/хв`}</option>)}
+        </select>
+      </label>
       {toggleBtn("Відлік", prefs.countIn, "Один такт клацань перед стартом", () => setPrefs({ countIn: !prefs.countIn }))}
       {toggleBtn("Метроном", prefs.metronome, "Клацання на кожну долю", () => setPrefs({ metronome: !prefs.metronome }))}
       {toggleBtn("Петля", picking || range !== null, "Повторювати вибрані такти", onToggleLoop)}

@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 
-export const TAB_SPEEDS = [50, 75, 100] as const;
+/** Percent of the tab's own tempo. */
+export const TAB_SPEEDS = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120] as const;
 export interface TabPlayPrefs { countIn: boolean; metronome: boolean; speed: number }
 
 const KEY = "diez:tab-play";

@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Minus, Plus, RotateCw } from "lucide-react";
+import { X, RotateCw } from "lucide-react";
 import { stopTabPlayer } from "./TabPlayer";
 import { TabSection } from "./TabSection";
+import { sizeForWholeBars } from "./TabView";
 
 // Dedicated fullscreen viewer for a song's tablature. Collects every section's
 // tab block into one focused, zoomable, scrollable overlay — handy on the phone
@@ -19,17 +20,15 @@ export interface TabFsItem {
 const MIN = 12;
 const MAX = 30;
 const DEFAULT = 17;
-/** On a phone, small enough for a whole bar (about 36 characters, up to 0.69 em each)
- *  in one line: a bar broken in two makes every other line short. */
-const startSize = () => Math.max(MIN, Math.min(DEFAULT, Math.floor((document.documentElement.clientWidth - 60) / (36 * 0.69))));
-
 export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsItem[]; songChords: string[]; onClose: () => void }) {
   const [mounted, setMounted] = useState(false);
   const [fontSize, setFontSize] = useState(DEFAULT);
 
   useEffect(() => {
     stopTabPlayer(); // the same tab may be playing on the page below
-    setFontSize(startSize());
+    // On a phone a bar broken in two makes every other line short, so start at
+    // a size that keeps bars whole. 56 = the paddings around the tab.
+    setFontSize(sizeForWholeBars(tabs.map((t) => t.tab), document.documentElement.clientWidth - 56, MIN, DEFAULT));
     setMounted(true);
   }, []);
 
@@ -62,27 +61,9 @@ export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsIt
           Табулатура
         </h2>
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={dec}
-            disabled={fontSize <= MIN}
-            aria-label="Зменшити"
-            className="tab-tool tab-tool-icon"
-            style={{ width: 40, height: 40, color: "var(--text)" }}
-          >
-            <Minus size={16} />
-          </button>
-          <span className="text-xs font-mono tabular-nums w-6 text-center" style={{ color: "var(--text-muted)" }}>{fontSize}</span>
-          <button
-            type="button"
-            onClick={inc}
-            disabled={fontSize >= MAX}
-            aria-label="Збільшити"
-            className="tab-tool tab-tool-icon"
-            style={{ width: 40, height: 40, color: "var(--text)" }}
-          >
-            <Plus size={16} />
-          </button>
+          {/* No bare number here: it read as the tempo. */}
+          <button type="button" onClick={dec} disabled={fontSize <= MIN} aria-label="Зменшити шрифт" title="Зменшити шрифт" className="tab-tool tab-tool-icon" style={{ width: 40, height: 40, fontSize: 13, color: "var(--text)" }}>A−</button>
+          <button type="button" onClick={inc} disabled={fontSize >= MAX} aria-label="Збільшити шрифт" title="Збільшити шрифт" className="tab-tool tab-tool-icon" style={{ width: 40, height: 40, fontSize: 17, color: "var(--text)" }}>A+</button>
           <button
             type="button"
             onClick={onClose}
