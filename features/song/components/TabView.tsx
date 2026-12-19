@@ -447,7 +447,11 @@ function TabBlock({
     for (const sysLines of systems) numbered.push(systemBars(sysLines).map(([a, b]) => ({ bar: n++, a, b })));
   }
   const curNow = cur as { sys: number; col: number; barInBlock: number } | null;
-  const activeKey = curNow ? `${curNow.sys}` : "";
+  // The wrapped line under the cursor: a whole tab may be one long system.
+  const activeSlice = curNow
+    ? renderSystems.find((r) => r.sysIndex === curNow.sys && r.ranges.some(([a, b]) => curNow.col >= a && curNow.col < b))?.ranges.findIndex(([a, b]) => curNow.col >= a && curNow.col < b)
+    : undefined;
+  const activeKey = curNow ? `${curNow.sys}:${activeSlice}` : "";
   useEffect(() => {
     // Follow the cursor down the page, one wrapped line at a time.
     activeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });

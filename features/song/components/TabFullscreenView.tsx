@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Minus, Plus, RotateCw } from "lucide-react";
-import { TabView } from "./TabView";
-import { useTabChords } from "@/shared/hooks/useTabChords";
+import { stopTabPlayer } from "./TabPlayer";
+import { TabSection } from "./TabSection";
 
 // Dedicated fullscreen viewer for a song's tablature. Collects every section's
 // tab block into one focused, zoomable, scrollable overlay — handy on the phone
@@ -19,13 +19,19 @@ export interface TabFsItem {
 const MIN = 12;
 const MAX = 30;
 const DEFAULT = 17;
+/** On a phone, small enough for a whole bar (about 36 characters, up to 0.69 em each)
+ *  in one line: a bar broken in two makes every other line short. */
+const startSize = () => Math.max(MIN, Math.min(DEFAULT, Math.floor((document.documentElement.clientWidth - 60) / (36 * 0.69))));
 
 export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsItem[]; songChords: string[]; onClose: () => void }) {
-  const [chordsOn] = useTabChords();
   const [mounted, setMounted] = useState(false);
   const [fontSize, setFontSize] = useState(DEFAULT);
 
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    stopTabPlayer(); // the same tab may be playing on the page below
+    setFontSize(startSize());
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -61,8 +67,8 @@ export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsIt
             onClick={dec}
             disabled={fontSize <= MIN}
             aria-label="Зменшити"
-            className="tab-tool disabled:opacity-40"
-            style={{ width: 40, height: 40, padding: 0, borderRadius: 10, color: "var(--text)" }}
+            className="tab-tool tab-tool-icon"
+            style={{ width: 40, height: 40, color: "var(--text)" }}
           >
             <Minus size={16} />
           </button>
@@ -72,8 +78,8 @@ export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsIt
             onClick={inc}
             disabled={fontSize >= MAX}
             aria-label="Збільшити"
-            className="tab-tool disabled:opacity-40"
-            style={{ width: 40, height: 40, padding: 0, borderRadius: 10, color: "var(--text)" }}
+            className="tab-tool tab-tool-icon"
+            style={{ width: 40, height: 40, color: "var(--text)" }}
           >
             <Plus size={16} />
           </button>
@@ -81,8 +87,8 @@ export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsIt
             type="button"
             onClick={onClose}
             aria-label="Закрити"
-            className="tab-tool ml-1"
-            style={{ width: 40, height: 40, padding: 0, borderRadius: 10, color: "var(--text)" }}
+            className="tab-tool tab-tool-icon ml-1"
+            style={{ width: 40, height: 40, color: "var(--text)" }}
           >
             <X size={18} />
           </button>
@@ -90,7 +96,7 @@ export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsIt
       </div>
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-5" style={{ WebkitOverflowScrolling: "touch" }}>
+      <div className="tab-full-scroll flex-1 overflow-y-auto px-4 py-5" style={{ WebkitOverflowScrolling: "touch" }}>
         {/* Rotate hint — only useful on a narrow screen, where wide tabs overflow. */}
         <p
           className="sm:hidden flex items-center gap-1.5 text-[11px] mb-4"
@@ -107,12 +113,7 @@ export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsIt
                   {t.label}
                 </div>
               )}
-              <div
-                className="te-inset rounded-xl overflow-x-auto scrollbar-none"
-                style={{ padding: "12px 14px", WebkitOverflowScrolling: "touch" }}
-              >
-                <TabView tab={t.tab} fontSize={fontSize} showChords={chordsOn} songChords={songChords} bg="var(--surface)" />
-              </div>
+              <TabSection tab={t.tab} fontSize={fontSize} songChords={songChords} full />
             </div>
           ))}
         </div>
