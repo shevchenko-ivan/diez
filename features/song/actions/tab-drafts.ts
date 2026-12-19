@@ -98,12 +98,15 @@ export async function saveTabDraft(formData: FormData) {
   const tabText = ((formData.get("tab_text") as string) ?? "").replace(/\r\n/g, "\n").trim();
   if (!tabText) throw new Error("Таб порожній");
   const admin = createAdminClient();
-  const { error } = await admin
+  const { data, error } = await admin
     .from("tab_drafts")
     .update({ tab_text: tabText, label: label(formData.get("label")), updated_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("status", "ready");
+    .eq("status", "ready")
+    .select("id");
   if (error) throw new Error(`Не вдалося зберегти: ${error.message}`);
+  // Reviewed meanwhile (another tab, another admin): nothing was written.
+  if (!data?.length) throw new Error("Цю чернетку вже розглянуто, правки не збережено");
   revalidatePath("/admin/tabs");
   redirect("/admin/tabs?done=saved");
 }
