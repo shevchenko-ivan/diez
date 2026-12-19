@@ -992,6 +992,79 @@
     transition: box-shadow var(--t-press), transform var(--t-press);
   }
 
+  /*
+    ── tab-tool ──────────────────────────────────────────────────────────────
+    Small flat buttons over a tab. Hover and the pressed state only tint the
+    button itself: the lift and shadow of .te-pressable spill over a button
+    this small.
+  */
+  .tab-tools {
+    --tool-on: var(--orange-text);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  /* --orange-text stays brown when the dark theme comes from the system. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .tab-tools { --tool-on: var(--orange); }
+  }
+  .tab-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0 10px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .tab-tool-icon { padding: 0; }
+  .tab-tool-select { position: relative; }
+  /* 16px: iOS zooms the page into a smaller field. */
+  .tab-tool-select select { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+  /* Keyboard only: a phone keeps the focus after a choice. */
+  @media (hover: hover) {
+    .tab-tool-select:has(select:focus-visible) { outline: 2px solid var(--text); outline-offset: -2px; }
+  }
+  .tab-tool[aria-pressed="true"],
+  .tab-tool[data-on] {
+    background: color-mix(in srgb, var(--orange) 20%, transparent);
+    color: var(--tool-on);
+  }
+  .tab-tool-main { background: var(--orange); color: #111; }
+  .tab-tool:active { background: color-mix(in srgb, var(--text) 22%, transparent); }
+  .tab-tool-main:active { background: color-mix(in srgb, var(--orange) 80%, #000); }
+  .tab-tool:disabled { opacity: 0.4; cursor: default; }
+  .tab-tool:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+  @media (hover: hover) {
+    .tab-tool:hover:not(:active, :disabled) { background: color-mix(in srgb, var(--text) 15%, transparent); color: var(--text); }
+    .tab-tool:is([aria-pressed="true"], [data-on]):hover:not(:active) { background: color-mix(in srgb, var(--orange) 30%, transparent); color: var(--tool-on); }
+    .tab-tool-main:hover:not(:active) { background: color-mix(in srgb, var(--orange) 88%, #fff); color: #111; }
+  }
+  @media (pointer: coarse) {
+    .tab-tool { height: 40px; min-width: 40px; }
+  }
+  /* Full screen: the buttons stay in reach while the tab scrolls, unless the
+     screen is too low for that (a phone on its side). */
+  @media (min-height: 600px) {
+    .tab-full-scroll { scroll-padding-top: 150px; }
+    .tab-full-scroll .tab-tools-sticky {
+      position: sticky;
+      top: -20px; /* over the padding of the scrolling area (py-5) */
+      z-index: 2;
+      padding: 8px 0;
+      background: var(--bg);
+    }
+  }
+
   /* Footer links */
   .footer-link {
     transition: color 0.15s ease;

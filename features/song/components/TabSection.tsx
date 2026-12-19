@@ -11,13 +11,15 @@ import { useTabChords } from "@/shared/hooks/useTabChords";
  * A long tab is folded to about two and a half lines of tab so the chords
  * below stay in sight; «Показати весь таб» unfolds it, and so does playing.
  */
-export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen }: {
+export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen, full = false }: {
   tab: string;
   fontSize: number;
   songChords: string[];
   wrapChord?: (name: string, node: ReactNode) => ReactNode;
   /** Without it there is no full-screen button. */
   onFullscreen?: () => void;
+  /** Inside the full-screen view: never folded, the buttons stay at the top. */
+  full?: boolean;
 }) {
   const [chordsOn, setChordsOn] = useTabChords();
   const hasChords = useMemo(() => tabHasChords(tab, songChords), [tab, songChords]);
@@ -63,46 +65,20 @@ export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen 
     setOpen(true); // every bar in reach
   };
 
-  const collapsed = tall && !open;
+  const collapsed = tall && !open && !full;
   return (
     <div className="mb-3">
       <div className="relative">
         {/* A row above the tab, so the controls don't cover its chords and first notes. */}
-        <div className="flex flex-wrap justify-end gap-1.5 mb-1.5">
+        <div className={`tab-tools mb-2 ${full ? "tab-tools-sticky" : ""}`}>
+          <TabPlayer tab={tab} onStep={onStep} picking={loop?.picking ?? false} range={loop?.range ?? null} onToggleLoop={toggleLoop} />
           {hasChords && (
-            <button
-              type="button"
-              onClick={() => setChordsOn(!chordsOn)}
-              aria-pressed={chordsOn}
-              title={chordsOn ? "Сховати акорди над табом" : "Показати акорди над табом"}
-              className="inline-flex items-center rounded-lg px-2 text-xs font-mono font-bold te-pressable"
-              style={{
-                height: 28,
-                background: "var(--surface)",
-                border: "1px solid var(--border, rgba(0,0,0,0.1))",
-                color: chordsOn ? "var(--orange)" : "var(--text-muted)",
-              }}
-            >
+            <button type="button" onClick={() => setChordsOn(!chordsOn)} aria-pressed={chordsOn} title={chordsOn ? "Сховати акорди над табом" : "Показати акорди над табом"} className="tab-tool">
               Акорди
             </button>
           )}
-          <TabPlayer tab={tab} onStep={onStep} picking={loop?.picking ?? false} range={loop?.range ?? null} onToggleLoop={toggleLoop} />
           {onFullscreen && (
-            <button
-              type="button"
-              onClick={onFullscreen}
-              aria-label="Таби на весь екран"
-              className="inline-flex items-center justify-center rounded-lg te-pressable"
-              style={{
-                width: 28,
-                height: 28,
-                background: "var(--surface)",
-                border: "1px solid var(--border, rgba(0,0,0,0.1))",
-                color: "var(--text-muted)",
-              }}
-            >
-              <Maximize2 size={14} />
-            </button>
+            <button type="button" onClick={onFullscreen} aria-label="Таби на весь екран" title="Таби на весь екран" className="tab-tool tab-tool-icon"><Maximize2 size={14} /></button>
           )}
         </div>
         <div
@@ -124,13 +100,13 @@ export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen 
           <TabView tab={tab} fontSize={fontSize} cursor={cursor} loop={{ range: loop?.range ?? null, onPick: loop?.picking ? pickBar : undefined }} showChords={chordsOn} songChords={songChords} wrapChord={wrapChord} bg="var(--surface)" />
         </div>
       </div>
-      {tall && (
+      {tall && !full && (
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          className="mt-1.5 inline-flex items-center gap-1 px-2 py-1 text-xs font-bold te-pressable rounded-lg"
-          style={{ color: "var(--orange)" }}
+          className="tab-tool mt-1.5"
+          style={{ color: "var(--text)" }}
         >
           {open ? <><ChevronUp size={14} /> Згорнути таб</> : <><ChevronDown size={14} /> Показати весь таб</>}
         </button>
