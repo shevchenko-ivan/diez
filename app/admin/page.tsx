@@ -1,6 +1,6 @@
 import { PageShell } from "@/shared/components/PageShell";
 import { PageHeader } from "@/shared/components/PageHeader";
-import { Music, Users, Eye, EyeOff, Archive, Flag, Clock } from "lucide-react";
+import { Music, Users, Eye, EyeOff, Archive, Flag, Clock, ListMusic } from "lucide-react";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -11,7 +11,7 @@ export const metadata = {
   title: "Адмін-панель — Diez",
 };
 
-const EMPTY = { published: 0, drafts: 0, archived: 0, pending: 0, reports: 0, artists: 0, isAdmin: false };
+const EMPTY = { published: 0, drafts: 0, archived: 0, pending: 0, reports: 0, tabs: 0, artists: 0, isAdmin: false };
 
 async function getStats() {
   if (!hasEnvVars) return EMPTY;
@@ -42,12 +42,18 @@ async function getStats() {
   const rep = await admin.from("song_reports").select("id", { head: true, count: "exact" }).eq("status", "open");
   if (!rep.error) reports = rep.count ?? 0;
 
+  // tab_drafts is added by migration 039 — same tolerance.
+  let tabs = 0;
+  const tab = await admin.from("tab_drafts").select("id", { head: true, count: "exact" }).eq("status", "ready");
+  if (!tab.error) tabs = tab.count ?? 0;
+
   return {
     published: pub.count ?? 0,
     drafts: drf.count ?? 0,
     archived: arc.count ?? 0,
     pending: pend.count ?? 0,
     reports,
+    tabs,
     artists: art.count ?? 0,
     isAdmin: true,
   };
@@ -109,6 +115,15 @@ export default async function AdminPage() {
             count={stats.pending}
             countLabel="на перевірці"
             color="#6366f1"
+          />
+          <EntityCard
+            href="/admin/tabs"
+            icon={<ListMusic size={32} />}
+            title="Таби на погодження"
+            description="Згенеровані таби: прослухати, поправити, погодити або замовити новий"
+            count={stats.tabs}
+            countLabel="чекають"
+            color="var(--orange)"
           />
         </div>
     </PageShell>
