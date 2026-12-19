@@ -1,16 +1,25 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Maximize2 } from "lucide-react";
-import { TabView, type TabCursor } from "./TabView";
+import { TabView, tabHasChords, type TabCursor } from "./TabView";
 import { TabPlayer } from "./TabPlayer";
+import { useTabChords } from "@/shared/hooks/useTabChords";
 
 /**
  * A section's tab on the song page: player, fullscreen button and the tab.
  * A long tab is folded to about two and a half lines of tab so the chords
  * below stay in sight; «Показати весь таб» unfolds it, and so does playing.
  */
-export function TabSection({ tab, fontSize, onFullscreen }: { tab: string; fontSize: number; onFullscreen: () => void }) {
+export function TabSection({ tab, fontSize, songChords, wrapChord, onFullscreen }: {
+  tab: string;
+  fontSize: number;
+  songChords: string[];
+  wrapChord?: (name: string, node: ReactNode) => ReactNode;
+  onFullscreen: () => void;
+}) {
+  const [chordsOn, setChordsOn] = useTabChords();
+  const hasChords = useMemo(() => tabHasChords(tab, songChords), [tab, songChords]);
   const [cursor, setCursor] = useState<TabCursor | null>(null);
   const [open, setOpen] = useState(false);
   const [tall, setTall] = useState(false);
@@ -20,7 +29,7 @@ export function TabSection({ tab, fontSize, onFullscreen }: { tab: string; fontS
   const PAD = 10;
   // Two full six-string lines, then half of the third (cut mid-way, so it's
   // plain that there's more), as on the 18.12.2026 sketch.
-  const folded = PAD + rowH * 15 + gap * 2;
+  const folded = PAD + rowH * (hasChords && chordsOn ? 18 : 15) + gap * 2;
 
   useLayoutEffect(() => {
     const el = innerRef.current;
@@ -37,13 +46,46 @@ export function TabSection({ tab, fontSize, onFullscreen }: { tab: string; fontS
     if (c) setOpen(true);
   };
 
+  // Loop: first tap marks one end, second the other. Kept with its tab, so it
+  // doesn't outlive a switch to another arrangement.
+  const [loopState, setLoopState] = useState<{ tab: string; picking: boolean; range: [number, number] | null } | null>(null);
+  const loop = loopState?.tab === tab ? loopState : null;
+  const pickBar = (bar: number) => {
+    const first = loop?.range?.[0];
+    setLoopState(first === undefined
+      ? { tab, picking: true, range: [bar, bar] }
+      : { tab, picking: false, range: [Math.min(first, bar), Math.max(first, bar)] });
+  };
+  const toggleLoop = () => {
+    if (loop) { setLoopState(null); return; }
+    setLoopState({ tab, picking: true, range: null });
+    setOpen(true); // every bar in reach
+  };
+
   const collapsed = tall && !open;
   return (
     <div className="mb-3">
       <div className="relative">
-        {/* Phones: a row above the tab, so the controls don't cover its first notes. */}
-        <div className="flex justify-end gap-1.5 mb-1.5 sm:mb-0 sm:absolute sm:top-1.5 sm:right-1.5 sm:z-10">
-          <TabPlayer tab={tab} onStep={onStep} />
+        {/* A row above the tab, so the controls don't cover its chords and first notes. */}
+        <div className="flex flex-wrap justify-end gap-1.5 mb-1.5">
+          {hasChords && (
+            <button
+              type="button"
+              onClick={() => setChordsOn(!chordsOn)}
+              aria-pressed={chordsOn}
+              title={chordsOn ? "Сховати акорди над табом" : "Показати акорди над табом"}
+              className="inline-flex items-center rounded-lg px-2 text-xs font-mono font-bold te-pressable"
+              style={{
+                height: 28,
+                background: "var(--surface)",
+                border: "1px solid var(--border, rgba(0,0,0,0.1))",
+                color: chordsOn ? "var(--orange)" : "var(--text-muted)",
+              }}
+            >
+              Акорди
+            </button>
+          )}
+          <TabPlayer tab={tab} onStep={onStep} picking={loop?.picking ?? false} range={loop?.range ?? null} onToggleLoop={toggleLoop} />
           <button
             type="button"
             onClick={onFullscreen}
@@ -76,7 +118,7 @@ export function TabSection({ tab, fontSize, onFullscreen }: { tab: string; fontS
               : {}),
           }}
         >
-          <TabView tab={tab} fontSize={fontSize} cursor={cursor} bg="var(--surface)" />
+          <TabView tab={tab} fontSize={fontSize} cursor={cursor} loop={{ range: loop?.range ?? null, onPick: loop?.picking ? pickBar : undefined }} showChords={chordsOn} songChords={songChords} wrapChord={wrapChord} bg="var(--surface)" />
         </div>
       </div>
       {tall && (

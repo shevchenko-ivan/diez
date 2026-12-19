@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { detectBar, matchSongChords, parseChordLine, type BarChords, type BarNote } from "@/features/song/lib/tab-chords";
 
 /**
  * Guitar tablature renderer — classic monospace ASCII look.
@@ -119,17 +120,17 @@ function stripRepeat(content: string): { content: string; repeat?: number } {
   if (!m) return { content };
   return { content: m[1], repeat: Number(m[2]) };
 }
-function parseTabBlock(block: string): { label: string | null; chords: string[] | null; lines: ParsedLine[] } {
+function parseTabBlock(block: string): { label: string | null; chords: BarChords | null; lines: ParsedLine[] } {
   const rows = block.split("\n");
   let label: string | null = null;
-  let chords: string[] | null = null;
+  let chords: BarChords | null = null;
   const lines: ParsedLine[] = [];
 
   for (const row of rows) {
     if (row.charCodeAt(0) === 2) continue; // tempo for the tab player
     if (row.charCodeAt(0) === 1) {
       // -prefixed chord header from the parser — chords for this block.
-      chords = row.slice(1).trim().split(/\s+/).filter(Boolean);
+      chords = parseChordLine(row.slice(1));
       continue;
     }
     const m = row.match(/^([A-Ha-h][#b]?|[1-6])\|(.*)/);
@@ -146,74 +147,71 @@ function parseTabBlock(block: string): { label: string | null; chords: string[] 
   return { label, chords, lines };
 }
 
-// Column (in the tab CONTENT, i.e. after the label + nut) where each chord
-// sits. The source's exact per-chord columns aren't preserved (they're stored
-// compact), so we place each chord over the FIRST fretted note of its measure —
-// the note it actually accompanies — which reads far more naturally than
-// pinning it to the bar line. Returning content-relative columns (not a padded
-// string) lets the same positions survive slicing when a system wraps.
-function chordPositions(chords: string[], lines: ParsedLine[]): { chord: string; col: number }[] {
-  const sample = lines[0].content;
-  const L = sample.length;
-  const barCols: number[] = [];
-  for (let i = 0; i < L; i++) if (sample[i] === "|") barCols.push(i);
-  // First column in [a, b) where any string has a fret digit — the note the
-  // chord accompanies. Falls back to `a` when the span is all rests.
-  const firstNoteIn = (a: number, b: number): number => {
-    for (let j = a; j < b; j++) if (lines.some((l) => /\d/.test(l.content[j] || ""))) return j;
-    return a;
-  };
-  // No bar lines (a through-composed riff) — the compact source has no columns
-  // to hang chords on, so distributing them all over the first note collapses
-  // them into one garbled cluster. Spread them evenly across the width instead.
-  if (barCols.length === 0) {
-    const n = chords.length;
-    return chords.map((ch, i) => ({
-      chord: ch,
-      col: firstNoteIn(Math.round((i * L) / n), Math.round(((i + 1) * L) / n)),
-    }));
-  }
-  // Measures are the non-empty segments BETWEEN bar lines — including the one
-  // before the first bar when the content doesn't open with "|" (after
-  // parseTabBlock strips the "e|" nut, "--0--|--3--|" starts mid-measure).
-  // Indexing chords by bar position directly would shift every chord one
-  // measure right in that case and drop the last one.
-  const cuts = [-1, ...barCols, L];
-  const measures: [number, number][] = [];
-  for (let k = 0; k + 1 < cuts.length; k++) {
-    const s = cuts[k] + 1;
-    const e = cuts[k + 1];
-    if (e > s) measures.push([s, e]); // skip empty segments ("||", trailing bar)
-  }
-  const last: [number, number] = measures[measures.length - 1] ?? [0, L];
-  return chords.map((ch, i) => {
-    const [ms, me] = measures[i] ?? last;
-    return { chord: ch, col: firstNoteIn(ms, me) };
-  });
+/** A chord name at a content column of one system. `bar` counts in the block. */
+interface PlacedChord { name: string; col: number; bar: number }
+
+const STANDARD = [64, 59, 55, 50, 45, 40]; // open strings, high e first
+
+// Notes of one bar for chord detection. Only six-string standard tuning: in
+// any other layout the frets don't tell the pitch.
+function barNotes(sysLines: ParsedLine[], [a, b]: [number, number]): BarNote[] {
+  if (sysLines.map((l) => l.name.toUpperCase().replace("H", "B")).join("") !== "EBGDAE") return [];
+  return sysLines.flatMap((l, s) =>
+    [...l.content.slice(a, b).matchAll(/\d+/g)].map((m) => ({ midi: STANDARD[s] + Number(m[0]), at: m.index / (b - a) })),
+  );
 }
 
-// Render the chord row for one wrapped slice [start, end) of the content.
-// Chords whose column falls in the slice are placed at (col - start); the row
-// is padded on the left by (nameLen + 1) so it lines up with StringRow's label
-// and nut bar. Returns "" when no chord lands in this slice.
-function buildChordRowSlice(
-  positions: { chord: string; col: number }[],
-  start: number,
-  end: number,
-  padCols: number,
-): string {
-  const width = end - start;
-  const arr = new Array<string>(width).fill(" ");
-  let any = false;
-  for (const { chord, col } of positions) {
-    if (col < start || col >= end) continue;
-    for (let k = 0; k < chord.length && col - start + k < width; k++) {
-      arr[col - start + k] = chord[k];
-      any = true;
-    }
+// Chords of every bar of a block: the line written above the tab when there
+// is one, else names detected from the notes (only chords the song uses).
+function blockChords(header: BarChords | null, systems: ParsedLine[][], songChords: string[]): BarChords {
+  if (header) return header;
+  return systems.flatMap((sys) => systemBars(sys).map((bar) => matchSongChords(detectBar(barNotes(sys, bar)), songChords)));
+}
+
+// Columns for a block's chords, per system. A bar's first chord sits over its
+// first note, the second over the first note of the bar's second half.
+function placeChords(bars: BarChords, systems: ParsedLine[][]): PlacedChord[][] {
+  const measures = systems.map(systemBars);
+  const spread = (names: string[], sys: ParsedLine[], [a, b]: [number, number]) =>
+    names.map((name, i) => {
+      const from = a + Math.round((i * (b - a)) / names.length);
+      const to = a + Math.round(((i + 1) * (b - a)) / names.length);
+      let col = from;
+      while (col < to && !sys.some((l) => /[\dx]/.test(l.content[col] || ""))) col++;
+      return { name, col: col < to ? col : from };
+    });
+  // More chords than bars (old tabs: a riff with no bar lines, «Am C G» over
+  // one long bar) — they don't map to bars, so spread them over the first line.
+  if (bars.length > measures.flat().length) {
+    const first = measures[0] ?? [];
+    const all: [number, number] = [first[0]?.[0] ?? 0, first[first.length - 1]?.[1] ?? 0];
+    const placed = spread(bars.flat(), systems[0], all).map((p) => ({
+      ...p, bar: Math.max(0, first.findIndex(([a, b]) => p.col >= a && p.col < b)),
+    }));
+    return systems.map((_, i) => (i === 0 ? placed : []));
   }
-  if (!any) return "";
-  return " ".repeat(padCols) + arr.join("").replace(/\s+$/, "");
+  let n = 0;
+  return systems.map((sys, si) =>
+    measures[si].flatMap((m) => {
+      const bar = n++;
+      return spread(bars[bar] ?? [], sys, m).map((p) => ({ ...p, bar }));
+    }),
+  );
+}
+
+function splitSystems(lines: ParsedLine[]): ParsedLine[][] {
+  const sz = systemSize(lines.map((l) => l.name));
+  const systems: ParsedLine[][] = [];
+  for (let i = 0; i < lines.length; i += sz) systems.push(lines.slice(i, i + sz));
+  return systems;
+}
+
+/** Whether any bar of the tab has a chord name to show. */
+export function tabHasChords(tab: string, songChords: string[]): boolean {
+  return tab.split(/\n{2,}/).some((b) => {
+    const { chords, lines } = parseTabBlock(b);
+    return lines.length > 0 && blockChords(chords, splitSystems(lines), songChords).some((x) => x.length > 0);
+  });
 }
 
 // Break a system's columns into wrapped slices so each fits `maxCols` display
@@ -238,7 +236,8 @@ function wrapRanges(lines: ParsedLine[], maxCols: number): [number, number][] {
     if (curStart !== null) { ranges.push([curStart, curEnd]); curStart = null; }
   };
   for (const [ms, me] of measures) {
-    if (me - ms > maxCols) {
+    // One column over is just the closing bar line: the spare cell holds it.
+    if (me - ms > maxCols + 1) {
       // A single measure wider than the screen (or a bar-less riff) — flush what
       // we have, then hard-split it into screen-width chunks so nothing ever
       // needs sideways scrolling. The break isn't at a bar, but it fits.
@@ -327,6 +326,10 @@ function barsIn(lines: ParsedLine[]): number {
 
 export interface TabCursor { bar: number; step: number; per: number }
 
+/** Bars chosen for the loop, and choosing them: onPick is set only while the
+ *  visitor is picking, so bars don't catch taps otherwise. */
+export interface TabLoopView { range: [number, number] | null; onPick?: (bar: number) => void }
+
 // One tab block (label + optional chord row + string rows). Measures its own
 // available width and, on a narrow screen, wraps each system onto new lines at
 // bar boundaries so a wide tab fits without sideways scrolling. On a wide
@@ -339,15 +342,20 @@ function TabBlock({
   rowH,
   barOffset = 0,
   cursor = null,
+  loop,
+  wrapChord,
 }: {
   label: string | null;
-  chords: string[] | null;
+  /** Chords per bar, or null to show none. */
+  chords: BarChords | null;
   lines: ParsedLine[];
   fontSize: number;
   rowH: number;
   /** Bars in the blocks above — the cursor's bar counts across blocks. */
   barOffset?: number;
   cursor?: TabCursor | null;
+  loop?: TabLoopView;
+  wrapChord?: (name: string, node: ReactNode) => ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLDivElement>(null);
@@ -381,10 +389,8 @@ function TabBlock({
     return () => ro.disconnect();
   }, [fontSize, padCols]);
 
-  const sz = systemSize(lines.map((l) => l.name));
-  const systems: ParsedLine[][] = [];
-  for (let i = 0; i < lines.length; i += sz) systems.push(lines.slice(i, i + sz));
-  const positions = chords && chords.length > 0 ? chordPositions(chords, lines) : null;
+  const systems = splitSystems(lines);
+  const placed = chords ? placeChords(chords, systems) : null;
 
   // Flatten systems × wrap-ranges into vertically stacked sub-systems.
   // Ranges are computed PER SYSTEM: the parser can pack systems of different
@@ -421,6 +427,12 @@ function TabBlock({
       }
       n += bars.length;
     });
+  }
+  // Bars per system with their number in the whole tab, for the loop.
+  const numbered: { bar: number; a: number; b: number }[][] = [];
+  if (loop?.range || loop?.onPick) {
+    let n = barOffset;
+    for (const sysLines of systems) numbered.push(systemBars(sysLines).map(([a, b]) => ({ bar: n++, a, b })));
   }
   const curNow = cur as { sys: number; col: number; barInBlock: number } | null;
   const activeKey = curNow ? `${curNow.sys}` : "";
@@ -464,15 +476,35 @@ function TabBlock({
               </div>
             )}
             {ranges.map(([start, end], ri) => {
-              const chordRow =
-                sysIndex === 0 && positions ? buildChordRowSlice(positions, start, end, padCols) : "";
               const here = curNow && curNow.sys === sysIndex && curNow.col >= start && curNow.col < end;
-              // Chord of the bar being played, lit while the cursor is in it.
-              const litChord = curNow && sysIndex === 0 && positions ? positions[curNow.barInBlock]?.chord : undefined;
-              let chordSeen = -1;
-              const inSlice = positions ? [...positions].filter((p) => p.col >= start && p.col < end).sort((x, y) => x.col - y.col) : [];
+              const inSlice = (placed?.[sysIndex] ?? []).filter((p) => p.col >= start && p.col < end);
+              // Chord being played: the last one at or before the cursor in its bar.
+              const lit = here ? inSlice.filter((p) => p.bar === curNow!.barInBlock && p.col <= curNow!.col).pop() : undefined;
               return (
                 <div key={ri} ref={here ? activeRef : undefined} style={{ marginTop: ri === 0 ? 0 : Math.round(rowH * 0.8), position: "relative" }}>
+                  {charW > 0 && (numbered[sysIndex] ?? []).filter((m) => m.a < end && m.b > start).map(({ bar, a, b }) => {
+                    const on = !!loop?.range && bar >= loop.range[0] && bar <= loop.range[1];
+                    if (!on && !loop?.onPick) return null;
+                    const from = Math.max(a, start);
+                    // Up to and over the bar line, so neighbours join up.
+                    const to = Math.min(b + 1, end);
+                    const box: CSSProperties = {
+                      position: "absolute",
+                      top: 0,
+                      bottom: 0,
+                      left: (padCols + from - start) * charW,
+                      width: (to - from) * charW,
+                      background: on ? "color-mix(in srgb, var(--orange) 14%, transparent)" : "transparent",
+                    };
+                    return loop?.onPick ? (
+                      <button key={bar} type="button" data-tab-bar={bar + 1} aria-label={`Такт ${bar + 1}`} aria-pressed={on}
+                        onClick={() => loop.onPick!(bar)}
+                        className="hover:outline hover:outline-1 hover:outline-[var(--orange)]"
+                        style={{ ...box, zIndex: 1, borderRadius: 4, cursor: "pointer" }} />
+                    ) : (
+                      <div key={bar} aria-hidden data-tab-loop={bar + 1} style={{ ...box, pointerEvents: "none" }} />
+                    );
+                  })}
                   {here && charW > 0 && (
                     <div
                       aria-hidden
@@ -489,24 +521,25 @@ function TabBlock({
                       }}
                     />
                   )}
-                  {sysIndex === 0 && positions && (
+                  {inSlice.length > 0 && (
                     // Row stays at the tab's 400 weight so the padding spaces
                     // are exactly one tab cell wide; only chord names are bold.
-                    // A fully bold row used narrower bold spaces and drifted
-                    // left of its notes toward the end of the line.
-                    <div style={{ whiteSpace: "pre", lineHeight: `${rowH}px`, color: "var(--orange)" }}>
-                      {chordRow
-                        ? chordRow.split(/(\S+)/).map((part, pi) => {
-                            if (pi % 2 === 0) return part;
-                            chordSeen++;
-                            const lit = litChord !== undefined && inSlice[chordSeen] === positions![curNow!.barInBlock];
-                            return (
-                              <span key={pi} style={{ fontWeight: 700, ...(lit ? { background: "var(--orange)", color: "var(--surface)", borderRadius: 3 } : {}) }}>
-                                {part}
-                              </span>
-                            );
-                          })
-                        : " "}
+                    <div style={{ whiteSpace: "pre", lineHeight: `${rowH}px`, color: "var(--orange)", position: "relative" }}>
+                      {inSlice.map((p, pi) => {
+                        const prev = inSlice[pi - 1];
+                        const from = prev ? prev.col - start + prev.name.length : -padCols;
+                        const name = (
+                          <span style={{ fontWeight: 700, ...(p === lit ? { background: "var(--orange)", color: "var(--surface)", borderRadius: 3 } : {}) }}>
+                            {p.name}
+                          </span>
+                        );
+                        return (
+                          <span key={pi}>
+                            {" ".repeat(Math.max(prev ? 1 : 0, p.col - start - from))}
+                            {wrapChord ? wrapChord(p.name, name) : name}
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                   {sysLines.map((line, li) => (
@@ -526,11 +559,23 @@ export function TabView({
   tab,
   fontSize = 12,
   cursor = null,
+  loop,
+  showChords = true,
+  songChords = [],
+  wrapChord,
 }: {
   tab: string;
   fontSize?: number;
   /** Step being played (bar counted across the whole tab), or null. */
   cursor?: TabCursor | null;
+  /** Loop highlight and bar picking. */
+  loop?: TabLoopView;
+  /** Chord names over the bars. */
+  showChords?: boolean;
+  /** The song's chords: names detected from notes must be among them. */
+  songChords?: string[];
+  /** Wraps a chord name, e.g. with its diagram on hover. */
+  wrapChord?: (name: string, node: ReactNode) => ReactNode;
   /** @deprecated kept for call-site compatibility; no longer used. */
   bg?: string;
 }) {
@@ -561,8 +606,8 @@ export function TabView({
     >
       {parsedBlocks.map(({ label, chords, lines, at }, bi) =>
         lines.length === 0 ? null : (
-          <TabBlock key={bi} label={label} chords={chords} lines={lines} fontSize={fontSize} rowH={rowH}
-            barOffset={at} cursor={cursor} />
+          <TabBlock key={bi} label={label} chords={showChords ? blockChords(chords, splitSystems(lines), songChords) : null} lines={lines} fontSize={fontSize} rowH={rowH}
+            barOffset={at} cursor={cursor} loop={loop} wrapChord={wrapChord} />
         ),
       )}
     </div>

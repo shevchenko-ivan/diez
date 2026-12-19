@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Minus, Plus, RotateCw } from "lucide-react";
 import { TabView } from "./TabView";
+import { useTabChords } from "@/shared/hooks/useTabChords";
 
 // Dedicated fullscreen viewer for a song's tablature. Collects every section's
 // tab block into one focused, zoomable, scrollable overlay — handy on the phone
@@ -19,7 +20,8 @@ const MIN = 12;
 const MAX = 30;
 const DEFAULT = 17;
 
-export function TabFullscreenView({ tabs, onClose }: { tabs: TabFsItem[]; onClose: () => void }) {
+export function TabFullscreenView({ tabs, songChords, onClose }: { tabs: TabFsItem[]; songChords: string[]; onClose: () => void }) {
+  const [chordsOn] = useTabChords();
   const [mounted, setMounted] = useState(false);
   const [fontSize, setFontSize] = useState(DEFAULT);
 
@@ -109,7 +111,7 @@ export function TabFullscreenView({ tabs, onClose }: { tabs: TabFsItem[]; onClos
                 className="te-inset rounded-xl overflow-x-auto scrollbar-none"
                 style={{ padding: "12px 14px", WebkitOverflowScrolling: "touch" }}
               >
-                <TabView tab={t.tab} fontSize={fontSize} bg="var(--surface)" />
+                <TabView tab={t.tab} fontSize={fontSize} showChords={chordsOn} songChords={songChords} bg="var(--surface)" />
               </div>
             </div>
           ))}
