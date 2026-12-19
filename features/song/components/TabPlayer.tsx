@@ -30,6 +30,7 @@ export function TabPlayer({ tab, onStep, picking, range, onToggleLoop }: {
   const bpm = manual ?? Math.round(((tabTempo(tab) ?? 80) * prefs.speed) / 100);
   const [col, setCol] = useState<number | null>(null);
   const [count, setCount] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
   // What the running player reads every step.
   const live = useRef({ bpm, metronome: prefs.metronome, range: picking ? null : range });
   const stopRef = useRef<(() => void) | null>(null);
@@ -43,6 +44,7 @@ export function TabPlayer({ tab, onStep, picking, range, onToggleLoop }: {
   const playing = col !== null;
 
   const report = (c: number | null) => {
+    setLoading(false);
     setCol(c);
     onStepRef.current?.(c === null ? null : { bar: Math.floor(c / per), step: c % per, per });
   };
@@ -62,6 +64,8 @@ export function TabPlayer({ tab, onStep, picking, range, onToggleLoop }: {
       metronome: () => live.current.metronome,
       countIn: prefs.countIn,
       onCount: setCount,
+      // Cleared by the first step, so the button doesn't flash back in between.
+      onLoading: (on) => { if (on) setLoading(true); },
     });
   };
 
@@ -85,8 +89,8 @@ export function TabPlayer({ tab, onStep, picking, range, onToggleLoop }: {
     <>
       <div className={pill} style={box}>
         <button type="button" onClick={toggle} className={`${btn} gap-1.5 px-1.5 font-bold`} style={{ height: 22, color: "var(--orange)" }}
-          title={playing ? "Зупинити таб" : "Відтворити таб"}>
-          {playing ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Відтворити</>}
+          title={playing || loading ? "Зупинити таб" : "Відтворити таб"}>
+          {loading ? <><Square size={12} /> Завантаження…</> : playing ? <><Square size={12} /> Стоп</> : <><Play size={12} /> Відтворити</>}
         </button>
         {playing && (
           <span aria-live="polite" style={{ minWidth: 44, textAlign: "center", ...(count ? { color: "var(--orange)", fontWeight: 700 } : {}) }}>

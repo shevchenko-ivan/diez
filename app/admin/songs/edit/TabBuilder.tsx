@@ -312,6 +312,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
   const togglePlay = () => {
     if (stopRef.current) return stop();
     stopRef.current = playGrid(g, () => bpmRef.current, setPlayCol, { loop: true });
+    if (stopRef.current) setPlayCol(0); // «Стоп» right away, also while the recordings load
   };
 
   const cellSize = 32;
