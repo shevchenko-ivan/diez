@@ -20,7 +20,7 @@ function remarks(q: TabDraft["quality"]): string[] {
 }
 
 /**
- * One draft waiting for review: listen, correct (as text or in the builder),
+ * One draft waiting for review: listen, correct in the tab builder (or as text),
  * then «Погодити» writes it into the song, «Не треба» drops it.
  */
 export function DraftCard({ draft }: { draft: TabDraft }) {
@@ -82,23 +82,26 @@ export function DraftCard({ draft }: { draft: TabDraft }) {
         <TabFullscreenView tabs={[{ label: draft.label, tab }]} songChords={draft.song?.chords ?? []} onClose={() => setFull(false)} />
       )}
 
+      {/* The builder is the editor; the same tab as plain text stays at hand for a quick fix. */}
+      <div className="flex items-center justify-between gap-3 flex-wrap mt-3 mb-2">
+        <TabBuilder lyricsFieldName="tab_text" wholeField />
+        {changed && <span className="text-xs" style={{ color: "var(--text-muted)" }}>Є незбережені правки</span>}
+      </div>
       <details className="mb-4">
-        <summary className="text-xs font-bold cursor-pointer select-none" style={{ color: "var(--orange)" }}>Поправити таб</summary>
-        <div className="mt-3">
-          <div className="flex justify-end mb-2"><TabBuilder lyricsFieldName="tab_text" /></div>
-          <textarea
-            name="tab_text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            // The builder writes into the field directly and fires `input`.
-            onInput={(e) => setText(e.currentTarget.value)}
-            rows={Math.min(24, Math.max(8, text.split("\n").length + 1))}
-            spellCheck={false}
-            wrap="off"
-            className="field-input w-full font-mono text-xs leading-relaxed"
-            style={{ color: "var(--text)", whiteSpace: "pre", overflowX: "auto" }}
-          />
-        </div>
+        <summary className="text-xs font-bold cursor-pointer select-none" style={{ color: "var(--text-muted)" }}>Показати таб як текст</summary>
+        <textarea
+          name="tab_text"
+          aria-label="Таб як текст"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          // The builder writes into the field directly and fires `input`.
+          onInput={(e) => setText(e.currentTarget.value)}
+          rows={Math.min(24, Math.max(8, text.split("\n").length + 1))}
+          spellCheck={false}
+          wrap="off"
+          className="field-input w-full font-mono text-xs leading-relaxed mt-3"
+          style={{ color: "var(--text)", whiteSpace: "pre", overflowX: "auto" }}
+        />
       </details>
 
       <div className="flex items-center justify-end gap-2 flex-wrap">

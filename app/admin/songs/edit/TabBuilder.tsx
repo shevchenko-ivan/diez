@@ -34,7 +34,11 @@ const EMPTY: TabGrid = { beats: 4, step: 2, bars: 4, notes: {} };
  * the bar. Opens the tab block under the caret (or a blank one), and on
  * «Вставити» writes plain ASCII tab back into the text field.
  */
-export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsFieldName?: string }) {
+export function TabBuilder({ lyricsFieldName = "lyrics_with_chords", wholeField = false }: {
+  lyricsFieldName?: string;
+  /** The field holds one tab and nothing else (a draft under review): open that tab wherever the caret is. */
+  wholeField?: boolean;
+}) {
   const btnRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [g, setG] = useState<TabGrid>(EMPTY);
@@ -74,7 +78,8 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
   const openBuilder = () => {
     const ta = field();
     const text = ta?.value ?? "";
-    const block = ta ? findTabBlock(text, ta.selectionStart) : null;
+    const caret = wholeField ? Math.max(0, text.search(/^[eBGDAE]\|/m)) : ta?.selectionStart ?? 0;
+    const block = ta ? findTabBlock(text, caret) : null;
     const parsed = block ? asciiToGrid(text.slice(block.start, block.end)) : null;
     setG(parsed ?? EMPTY);
     setOpenStart(null);
@@ -323,11 +328,11 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
         ref={btnRef}
         type="button"
         onClick={openBuilder}
-        className="te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
-        style={{ borderRadius: "0.75rem", color: "var(--orange)" }}
-        title="Таб під курсором відкриється для правки; інакше вставиться новий"
+        className={wholeField ? "te-pill-btn inline-flex items-center gap-1.5 px-4 text-xs font-bold" : "te-pressable inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold"}
+        style={wholeField ? { minHeight: 44, color: "var(--orange)" } : { borderRadius: "0.75rem", color: "var(--orange)" }}
+        title={wholeField ? undefined : "Таб під курсором відкриється для правки; інакше вставиться новий"}
       >
-        <Grid3x3 size={13} /> Конструктор табу
+        <Grid3x3 size={13} /> {wholeField ? "Редагувати в конструкторі" : "Конструктор табу"}
       </button>
 
       {mounted && open && createPortal(
@@ -512,7 +517,7 @@ export function TabBuilder({ lyricsFieldName = "lyrics_with_chords" }: { lyricsF
               )}
               <button type="button" onClick={close} className="px-4 py-2.5 text-sm font-bold" style={{ color: "var(--text-muted)" }}>Скасувати</button>
               <button type="button" onClick={insert} disabled={badChord !== undefined} className="te-pill-btn px-5 py-2.5 text-sm font-bold disabled:opacity-40">
-                {range ? "Замінити таб у тексті" : "Вставити в текст"}
+                {wholeField ? "Застосувати правки" : range ? "Замінити таб у тексті" : "Вставити в текст"}
               </button>
             </div>
           </div>
