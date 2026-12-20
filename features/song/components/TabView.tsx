@@ -104,6 +104,50 @@ function StringRow({
   );
 }
 
+/** A string of a tab laid out in even steps: every step is one cell of the same
+ *  width, drawn as a single dash or as its note in the middle. */
+function StepRow({ line, start, end, rowH }: { line: ParsedLine; start: number; end: number; rowH: number }) {
+  const size = line.cell!;
+  const steps = new Set(line.cols);
+  const out: ReactNode[] = [];
+  for (let i = start; i < end;) {
+    if (steps.has(i)) {
+      const text = line.content.slice(i, i + size);
+      const note = text.replace(/-+$/, "");
+      out.push(
+        <span
+          key={i}
+          style={{
+            // In `ch`, so it's right in the server's HTML too, before measuring.
+            display: "inline-block", width: `${size}ch`, height: rowH, verticalAlign: "top", textAlign: "center",
+            ...(note ? { color: "var(--text)" } : {
+              color: "transparent",
+              background: `linear-gradient(${DASH}, ${DASH}) center / calc(100% - 4px) 1px no-repeat`,
+            }),
+          }}
+        >
+          {note ? tokenize(note).map((t, k) => (t.t === "tech" ? <span key={k} style={{ color: "var(--orange)" }}>{t.ch}</span> : t.t === "note" ? t.v : "ch" in t ? t.ch : "")) : text}
+        </span>,
+      );
+      i += size;
+      continue;
+    }
+    const ch = line.content[i];
+    // The column beside a bar line kept for «:» is blank where there's none.
+    out.push(ch === "|" ? <span key={i} style={{ color: BAR }}>|</span>
+      : ch === ":" ? <span key={i} style={{ color: "var(--orange)" }}>:</span>
+      : <span key={i}> </span>);
+    i++;
+  }
+  return (
+    <div style={{ whiteSpace: "pre", lineHeight: `${rowH}px`, height: rowH }}>
+      {line.name && <span style={{ color: "var(--text-muted)" }}>{line.name}</span>}
+      {line.name && <span style={{ color: BAR }}>|</span>}
+      {out}
+    </div>
+  );
+}
+
 interface ParsedLine {
   name: string;
   content: string;
@@ -111,6 +155,8 @@ interface ParsedLine {
   repeat?: number;
   /** Column of every step, when the system was laid out with even bars. */
   cols?: number[];
+  /** Columns in one step, with `cols`. */
+  cell?: number;
 }
 
 // Split a trailing repeat marker (" x2", " х2" cyrillic, " ×2") off the tab
@@ -128,7 +174,7 @@ function evenSystems(lines: ParsedLine[]): ParsedLine[] {
   if (!lines.length) return lines;
   return splitSystems(lines).flatMap((sys) => {
     const even = evenBars(sys.map((l) => l.content));
-    return even ? sys.map((l, i) => ({ ...l, content: even.lines[i], cols: even.cols })) : sys;
+    return even ? sys.map((l, i) => ({ ...l, content: even.lines[i], cols: even.cols, cell: even.cell })) : sys;
   });
 }
 
@@ -168,6 +214,12 @@ const STANDARD = [64, 59, 55, 50, 45, 40]; // open strings, high e first
 // any other layout the frets don't tell the pitch.
 function barNotes(sysLines: ParsedLine[], [a, b]: [number, number]): BarNote[] {
   if (sysLines.map((l) => l.name.toUpperCase().replace("H", "B")).join("") !== "EBGDAE") return [];
+  // In even steps «12» may touch the next step's «7»: read cell by cell.
+  const { cols, cell } = sysLines[0];
+  if (cols && cell) return cols.filter((c) => c >= a && c < b).flatMap((c) => sysLines.flatMap((l, s) => {
+    const fret = /^\d+/.exec(l.content.slice(c, c + cell));
+    return fret ? [{ midi: STANDARD[s] + Number(fret[0]), at: (c - a) / (b - a) }] : [];
+  }));
   return sysLines.flatMap((l, s) =>
     [...l.content.slice(a, b).matchAll(/\d+/g)].map((m) => ({ midi: STANDARD[s] + Number(m[0]), at: m.index / (b - a) })),
   );
@@ -254,6 +306,14 @@ function wrapRanges(lines: ParsedLine[], maxCols: number): [number, number][] {
       // we have, then hard-split it into screen-width chunks so nothing ever
       // needs sideways scrolling. The break isn't at a bar, but it fits.
       flush();
+      // In even steps it breaks between steps, into equal parts.
+      const steps = lines[0].cols?.filter((c) => c >= ms && c < me) ?? [];
+      const parts = Math.ceil((me - ms) / maxCols);
+      const per = Math.ceil(steps.length / parts);
+      if (per * (lines[0].cell ?? 0) + 2 <= maxCols + 1 && steps.length) {
+        for (let k = 0; k < steps.length; k += per) ranges.push([k === 0 ? ms : steps[k], steps[k + per] ?? me]);
+        continue;
+      }
       for (let s = ms; s < me; s += maxCols) ranges.push([s, Math.min(s + maxCols, me)]);
       continue;
     }
@@ -561,8 +621,8 @@ function TabBlock({
                         position: "absolute",
                         top: 0,
                         bottom: 0,
-                        left: (padCols + curNow!.col - start) * charW - 1,
-                        width: charW + 2,
+                        left: (padCols + curNow!.col - start) * charW - (sysLines[0].cell ? 0 : 1),
+                        width: sysLines[0].cell ? sysLines[0].cell * charW : charW + 2,
                         borderRadius: 3,
                         background: "color-mix(in srgb, var(--orange) 22%, transparent)",
                         boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--orange) 70%, transparent)",
@@ -591,7 +651,9 @@ function TabBlock({
                       })}
                     </div>
                   )}
-                  {sysLines.map((line, li) => (
+                  {sysLines.map((line, li) => line.cell ? (
+                    <StepRow key={li} line={line} start={start} end={end} rowH={rowH} />
+                  ) : (
                     <StringRow key={li} name={line.name} content={line.content.slice(start, end)} rowH={rowH} />
                   ))}
                 </div>
