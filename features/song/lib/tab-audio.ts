@@ -29,10 +29,24 @@ export function pluck(ac: AudioContext, hz: number, at: number) {
 }
 
 let shared: AudioContext | null = null;
+/** Call from the tap itself: phones only let sound start inside one. */
 export function tabAudioContext(): AudioContext | null {
   try {
+    // On an iPhone (Safari and Chrome alike) Web Audio follows the ring/silent
+    // switch, so in silent mode the tab played without a sound. As «playback»
+    // it plays like a video does. Safari 16.4+; elsewhere the property is absent.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== "playback") session.type = "playback";
+    if (shared?.state === "closed") shared = null;
     shared ??= new AudioContext();
-    void shared.resume();
+    if (shared.state !== "running") {
+      void shared.resume().catch(() => {});
+      // A silent sample started inside the tap is what unlocks some phones.
+      const src = shared.createBufferSource();
+      src.buffer = shared.createBuffer(1, 1, shared.sampleRate);
+      src.connect(shared.destination);
+      src.start();
+    }
     return shared;
   } catch {
     return null;
