@@ -1,5 +1,6 @@
 // Plays a TabGrid on a recorded guitar (a Karplus–Strong pluck if the
 // recordings can't be had), stepping through the grid at the tempo. Shared by the admin tab builder and the song page.
+import { endPlaybackSession, startPlaybackSession } from "@/features/song/lib/audio-session";
 import { guitarNow, loadGuitar, type GuitarVoice } from "@/features/song/lib/guitar-voice";
 import { playMetronomeClick } from "@/features/song/lib/strumming-audio";
 import { barOrder, cellKey, stepsPerBar, type TabGrid } from "@/features/song/lib/tab-grid";
@@ -81,6 +82,7 @@ export function playGrid(
   onStep: (c: number | null) => void,
   { loop = false, range, countIn = false, metronome, onCount, onLoading }: PlayOptions = {},
 ): (() => void) | null {
+  startPlaybackSession();
   const ac = tabAudioContext();
   if (!ac) return null;
   const per = stepsPerBar(g);
@@ -131,7 +133,7 @@ export function playGrid(
       }
       if (k >= cols.length) {
         if (!loop && !rangeKey) {
-          show(at, () => onStep(null));
+          show(at, () => { endPlaybackSession(); onStep(null); });
           timer = null;
           return;
         }
@@ -172,5 +174,6 @@ export function playGrid(
     shown.forEach(clearTimeout);
     shown.clear();
     guitar?.stop(ac);
+    endPlaybackSession();
   };
 }
