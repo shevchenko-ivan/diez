@@ -252,6 +252,14 @@ export function ChordDiagram({ name, def, width = 100, height = 125, openFreqs =
 
   const fingers = computeFingers(strings, barre);
 
+  // The play icon sits just after the name: measure it, as letters differ in width.
+  const nameRef = useRef<SVGTextElement>(null);
+  const [nameHalf, setNameHalf] = useState(name.length * 4);
+  useLayoutEffect(() => {
+    const w = nameRef.current?.getBBox().width;
+    if (w) setNameHalf(w / 2);
+  }, [name]);
+
   return (
     <svg
       viewBox={`0 0 ${VB_W} ${VB_H}`}
@@ -279,13 +287,14 @@ export function ChordDiagram({ name, def, width = 100, height = 125, openFreqs =
         fontWeight="bold"
         fill="currentColor"
         fontFamily="inherit"
+        ref={nameRef}
       >
         {name}
       </text>
       {/* Play icon — revealed on hover, doesn't shift the name */}
       <text
         className="chord-diagram-play"
-        x={(STRING_LEFT + STRING_RIGHT) / 2 + name.length * 3.2 + 2}
+        x={(STRING_LEFT + STRING_RIGHT) / 2 + nameHalf + 2.5}
         y="10"
         textAnchor="start"
         fontSize="7"
