@@ -35,12 +35,12 @@ export function startPlaybackSession() {
 }
 
 /** Gives the sound back, so other apps' music and the tuner's microphone work
- *  as before. Waits for the last notes to ring out. */
-export function endPlaybackSession() {
+ *  as before. Waits `ring` ms for the last notes to ring out. */
+export function endPlaybackSession(ring = 2500) {
   clearTimeout(quiet);
   quiet = setTimeout(() => {
     silence?.pause();
     const session = (navigator as { audioSession?: AudioSession }).audioSession;
     if (session) session.type = "auto";
-  }, 2500);
+  }, ring);
 }

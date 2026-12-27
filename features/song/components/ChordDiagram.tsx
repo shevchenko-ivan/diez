@@ -127,7 +127,7 @@ function playChord(strings: number[], openFreqs: number[]) {
   startPlaybackSession(); // heard on an iPhone with the ringer off
   const ctx = getAudioCtx();
   if (!ctx) return;
-  const done = () => endPlaybackSession();
+  const done = () => endPlaybackSession(4500); // a recorded chord rings longer
   if (openFreqs !== GUITAR_OPEN_FREQS || strings.length !== 6) {
     playChordStrum(ctx, strings, openFreqs);
     return done();
