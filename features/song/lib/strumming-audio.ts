@@ -1,6 +1,7 @@
 /**
- * Karplus-Strong guitar-strum synthesis used by both the read-only viewer
- * (PatternPlayer) and the admin editor (StrumPatternsEditor).
+ * Guitar strum used by the read-only viewer (PatternPlayer), the song-submit
+ * picker and the admin editor (StrumPatternsEditor): the recorded steel guitar
+ * (guitar-voice.ts), with Karplus-Strong synthesis until its notes load.
  *
  * Each stroke = strum across 6 open strings of an Em chord (E2 B2 E3 G3 B3 E4)
  * with a small per-string offset so it sounds like a real strum. Down-stroke
@@ -9,6 +10,7 @@
  * pitch (see memory/feedback_audio_accent.md).
  */
 import type { Stroke, NoteLength } from "@/features/song/types";
+import { chordNotes, guitarNow, loadGuitar, strumChord } from "@/features/song/lib/guitar-voice";
 
 // Open Em — neutral, recognizable guitar tone for a generic strum widget.
 const STRINGS_HZ = [82.41, 123.47, 164.81, 196.0, 246.94, 329.63];
@@ -42,10 +44,31 @@ function ksBuffer(ctx: AudioContext, freq: number, decay: number): AudioBuffer {
   return buf;
 }
 
+/** Open Em, low E first, for the recorded guitar. */
+const EM_FRETS = [0, 2, 2, 0, 0, 0];
+
+/** Fetches the recorded guitar's notes for the strum, so the strokes after the
+ *  tap sound recorded. Call it from the play button. */
+export function preloadStrum() {
+  void loadGuitar(chordNotes(EM_FRETS), 30000);
+}
+
 export function playStroke(audioCtx: AudioContext, stroke: Stroke) {
   const isDown = stroke.d === "D";
   const isMute = stroke.m === true;
   const isAccent = stroke.a === true;
+
+  // The recorded guitar once its notes are here; until then the synth below.
+  if (guitarNow(chordNotes(EM_FRETS))) {
+    strumChord(audioCtx, EM_FRETS, audioCtx.currentTime + 0.01, {
+      up: !isDown,
+      roll: isMute ? 0.012 : isAccent ? 0.045 : 0.03,
+      level: isMute ? 0.4 : isAccent ? 0.9 : 0.6,
+      ring: isMute ? 0.06 : 1.6,
+    });
+    return;
+  }
+  preloadStrum();
 
   // Mute = faster string decay + darker tone.
   const decay = isMute ? 0.984 : 0.996;

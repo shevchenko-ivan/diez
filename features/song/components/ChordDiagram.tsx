@@ -16,6 +16,8 @@ import { lookupChordUke, UKE_OPEN_FREQS } from "../data/chord-templates-ukulele"
 import { lookupChordPiano } from "../data/chord-templates-piano";
 import { PianoDiagram } from "./PianoDiagram";
 import { useInstrument, type Instrument } from "@/shared/hooks/useInstrument";
+import { chordNotes, guitarNow, loadGuitar, strumChord } from "../lib/guitar-voice";
+import { endPlaybackSession, startPlaybackSession } from "../lib/audio-session";
 
 // Re-export for consumers (SongViewer.tsx imports from here)
 export { transposeChord, lookupChord };
@@ -119,9 +121,30 @@ function buildPluckBuffer(ctx: AudioContext, freq: number, seconds = 2.2): Audio
   return buf;
 }
 
-function playChordStrum(strings: number[], openFreqs: number[]) {
+// A guitar chord sounds on the recorded steel guitar (the tab player's notes);
+// the ukulele, or a guitar whose recordings can't be had, on the synth below.
+function playChord(strings: number[], openFreqs: number[]) {
+  startPlaybackSession(); // heard on an iPhone with the ringer off
   const ctx = getAudioCtx();
   if (!ctx) return;
+  const done = () => endPlaybackSession();
+  if (openFreqs !== GUITAR_OPEN_FREQS || strings.length !== 6) {
+    playChordStrum(ctx, strings, openFreqs);
+    return done();
+  }
+  const notes = chordNotes(strings);
+  if (guitarNow(notes)) {
+    strumChord(ctx, strings, ctx.currentTime + 0.02);
+    return done();
+  }
+  void loadGuitar(notes, 2500).then((v) => {
+    if (v) strumChord(ctx, strings, ctx.currentTime + 0.02);
+    else playChordStrum(ctx, strings, openFreqs);
+    done();
+  });
+}
+
+function playChordStrum(ctx: AudioContext, strings: number[], openFreqs: number[]) {
   const now = ctx.currentTime;
   const strumGap = 0.03; // seconds between successive strings
 
@@ -243,7 +266,7 @@ export function ChordDiagram({ name, def, width = 100, height = 125, openFreqs =
       style={{ display: "block", overflow: "visible", cursor: "pointer", color: "var(--text)" }}
       onClick={(e) => {
         e.stopPropagation();
-        playChordStrum(strings, openFreqs);
+        playChord(strings, openFreqs);
       }}
     >
       <title>{`Програти ${name}`}</title>
