@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { Play, Square } from "lucide-react";
 import type { StrumPattern, Stroke, NoteLength } from "@/features/song/types";
-import { playStroke, playMetronomeClick, strokesPerBeat as strokesPerBeatFn, intervalFor } from "@/features/song/lib/strumming-audio";
+import { playStroke, playMetronomeClick, strokesPerBeat as strokesPerBeatFn, intervalFor, preloadStrum } from "@/features/song/lib/strumming-audio";
+import { endPlaybackSession, startPlaybackSession } from "@/features/song/lib/audio-session";
 
 interface Props {
   pattern: StrumPattern;
@@ -68,10 +69,13 @@ export function PatternPlayer({ pattern, hideName = false }: Props) {
       i = (i + 1) % strokes.length;
     };
     const timer = setInterval(tick, intervalMs);
-    return () => clearInterval(timer);
+    startPlaybackSession();
+    return () => { clearInterval(timer); endPlaybackSession(); };
   }, [playing, strokes, tempo, noteLength, metronome, beatSize]);
 
   const togglePlay = () => {
+    preloadStrum();
+    startPlaybackSession();
     initAudio();
     setPlaying((p) => !p);
   };

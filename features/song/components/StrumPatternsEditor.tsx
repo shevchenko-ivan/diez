@@ -8,7 +8,8 @@ import {
   updateStrumPattern,
   deleteStrumPattern,
 } from "@/features/song/actions/strumming-patterns";
-import { playStroke, playMetronomeClick, strokesPerBeat as strokesPerBeatFn, intervalFor } from "@/features/song/lib/strumming-audio";
+import { playStroke, playMetronomeClick, strokesPerBeat as strokesPerBeatFn, intervalFor, preloadStrum } from "@/features/song/lib/strumming-audio";
+import { endPlaybackSession, startPlaybackSession } from "@/features/song/lib/audio-session";
 import { STRUM_PRESETS, type StrumPreset } from "@/features/song/lib/strum-presets";
 import { loadUserPresets, saveUserPreset, deleteUserPreset } from "@/features/song/lib/user-strum-presets";
 
@@ -295,7 +296,8 @@ function PatternForm({ songId, variantId, draft, allowTemplates = true, initial,
       i = (i + 1) % strokes.length;
     };
     const timer = setInterval(tick, intervalMs);
-    return () => clearInterval(timer);
+    startPlaybackSession();
+    return () => { clearInterval(timer); endPlaybackSession(); };
   }, [playing, strokes, tempo, noteLength, metronome]);
 
   // Tear down the AudioContext on unmount so we don't leak audio nodes when
@@ -308,6 +310,8 @@ function PatternForm({ songId, variantId, draft, allowTemplates = true, initial,
   }, []);
 
   function togglePlay() {
+    preloadStrum();
+    startPlaybackSession();
     if (!audioCtxRef.current) {
       const AC =
         window.AudioContext ||

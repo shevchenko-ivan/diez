@@ -1,6 +1,7 @@
 "use client";
 
 import type { PianoChordDef } from "../data/chord-templates-piano";
+import { endPlaybackSession, startPlaybackSession } from "../lib/audio-session";
 
 // ─── Audio (reused-singleton AudioContext) ───────────────────────────────────
 
@@ -19,6 +20,7 @@ function getAudioCtx(): AudioContext | null {
 // Additive triangle-ish tone with a sharp attack and exponential decay.
 // Cheap and clean — sounds close enough to a piano note for diagram previews.
 function playPianoChord(notes: number[]) {
+  startPlaybackSession(); // heard on an iPhone with the ringer off
   const ctx = getAudioCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -37,6 +39,7 @@ function playPianoChord(notes: number[]) {
     osc.start(start);
     osc.stop(start + 1.9);
   });
+  endPlaybackSession();
 }
 
 // ─── Keyboard geometry ───────────────────────────────────────────────────────

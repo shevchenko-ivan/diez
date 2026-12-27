@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, Square, Check, Wrench } from "lucide-react";
 import { STRUM_PRESETS, type StrumPreset } from "@/features/song/lib/strum-presets";
-import { playStroke, playMetronomeClick, intervalFor, strokesPerBeat } from "@/features/song/lib/strumming-audio";
+import { playStroke, playMetronomeClick, intervalFor, strokesPerBeat, preloadStrum } from "@/features/song/lib/strumming-audio";
+import { endPlaybackSession, startPlaybackSession } from "@/features/song/lib/audio-session";
 import { StrumPatternsEditor } from "@/features/song/components/StrumPatternsEditor";
 import { ToggleKnob } from "@/shared/components/ToggleKnob";
 import type { Stroke, StrumPattern } from "@/features/song/types";
@@ -92,7 +93,8 @@ export function SimpleStrumPicker({ initial = [] }: { initial?: StrumPattern[] }
       if (metronome && i % beat === 0) playMetronomeClick(ctx, Math.floor(i / beat) % 4 === 0);
       i = (i + 1) % preset.strokes.length;
     }, ms);
-    return () => clearInterval(id);
+    startPlaybackSession();
+    return () => { clearInterval(id); endPlaybackSession(); };
   }, [playing, selectedId, tempo, metronome, preset]);
 
   useEffect(() => () => { ctxRef.current?.close().catch(() => {}); ctxRef.current = null; }, []);
@@ -105,6 +107,8 @@ export function SimpleStrumPicker({ initial = [] }: { initial?: StrumPattern[] }
   }, [expanded, advanced]);
 
   function togglePlay() {
+    preloadStrum();
+    startPlaybackSession();
     try {
       if (!ctxRef.current) {
         const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;

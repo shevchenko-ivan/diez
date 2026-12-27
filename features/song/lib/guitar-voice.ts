@@ -67,13 +67,14 @@ export async function loadGuitar(notes: { string: number; fret: number }[], wait
   }
 }
 
-// One voice per string: a new note on a string stops the one still ringing.
-const strings: ({ src: AudioBufferSourceNode; gain: GainNode } | null)[] = Array(6).fill(null);
-let out: { ac: AudioContext; input: AudioNode } | null = null;
+// Per audio context: a little room and a limiter in front of the speakers, and
+// one voice per string, so a new note on a string stops the one still ringing.
+interface Out { input: AudioNode; strings: ({ src: AudioBufferSourceNode; gain: GainNode } | null)[] }
+const outs = new WeakMap<AudioContext, Out>();
 
-/** A little room and a limiter in front of the speakers. */
-function bus(ac: AudioContext): AudioNode {
-  if (out?.ac === ac) return out.input;
+function bus(ac: AudioContext): Out {
+  const had = outs.get(ac);
+  if (had) return had;
   const input = ac.createGain();
   const room = ac.createConvolver();
   const n = Math.floor(0.9 * ac.sampleRate);
@@ -91,40 +92,79 @@ function bus(ac: AudioContext): AudioNode {
   input.connect(comp);
   input.connect(room).connect(wet).connect(comp);
   comp.connect(ac.destination);
-  out = { ac, input };
-  return input;
+  const out: Out = { input, strings: Array(6).fill(null) };
+  outs.set(ac, out);
+  return out;
 }
 
-function release(string: number, at: number, time: number) {
-  const v = strings[string];
+function release(out: Out, string: number, at: number, time: number) {
+  const v = out.strings[string];
   if (!v) return;
+  v.gain.gain.cancelScheduledValues(at);
   v.gain.gain.setTargetAtTime(0, at, time);
   v.src.stop(at + time * 8);
-  strings[string] = null;
+  out.strings[string] = null;
+}
+
+/** Sounds one recorded note on a string; `ring` seconds before it fades. */
+function sound(ac: AudioContext, string: number, midi: number, at: number, level: number, attack: number, ring = 2.2) {
+  const note = nearest(midi);
+  const s = ready.get(note);
+  if (!s) return;
+  const out = bus(ac);
+  const src = ac.createBufferSource();
+  const gain = ac.createGain();
+  src.buffer = s.buf;
+  src.playbackRate.value = 2 ** ((midi - note) / 12);
+  release(out, string, at, 0.012);
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(level, at + attack);
+  gain.gain.setTargetAtTime(0, at + ring, ring < 0.5 ? 0.03 : 0.25);
+  src.connect(gain).connect(out.input);
+  src.start(at, s.from);
+  src.stop(at + ring + (ring < 0.5 ? 0.3 : 1.8));
+  out.strings[string] = { src, gain };
 }
 
 const guitar: GuitarVoice = {
   play(ac, string, fret, cell, at) {
-    const midi = OPEN[string] + fret;
-    const note = nearest(midi);
-    const s = ready.get(note);
-    if (!s) return;
-    const src = ac.createBufferSource();
-    const gain = ac.createGain();
     const soft = /[hp]/.test(cell);
-    const level = (soft ? 0.6 : 0.85) * (0.94 + Math.random() * 0.12);
-    src.buffer = s.buf;
-    src.playbackRate.value = 2 ** ((midi - note) / 12);
-    release(string, at, 0.012);
-    gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(level, at + (soft ? 0.018 : 0.002));
-    gain.gain.setTargetAtTime(0, at + 2.2, 0.25);
-    src.connect(gain).connect(bus(ac));
-    src.start(at, s.from);
-    src.stop(at + 4);
-    strings[string] = { src, gain };
+    sound(ac, string, OPEN[string] + fret, at, (soft ? 0.6 : 0.85) * (0.94 + Math.random() * 0.12), soft ? 0.018 : 0.002);
   },
   stop(ac) {
-    for (let s = 0; s < 6; s++) release(s, ac.currentTime + 0.03, 0.05);
+    const out = outs.get(ac);
+    if (out) for (let s = 0; s < 6; s++) release(out, s, ac.currentTime + 0.03, 0.05);
   },
 };
+
+// ─── Chords ──────────────────────────────────────────────────────────────────
+
+/** A chord's notes as the loaders want them. frets: low E first, -1 = not played. */
+export function chordNotes(frets: number[]): { string: number; fret: number }[] {
+  return frets.flatMap((fret, i) => (fret < 0 ? [] : [{ string: 5 - i, fret }]));
+}
+
+export interface StrumOptions {
+  /** Treble to bass, as an upstroke. */
+  up?: boolean;
+  /** Seconds from the first string to the last. */
+  roll?: number;
+  /** Loudness of each string, 0..1. */
+  level?: number;
+  /** Seconds the strings ring before the hand stops them (a muted stroke is short). */
+  ring?: number;
+}
+
+/** Strums a six-string chord (frets low E first, -1 = not played) on the
+ *  recorded guitar. Only after loadGuitar(chordNotes(frets)) has finished. */
+export function strumChord(ac: AudioContext, frets: number[], at: number, { up = false, roll = 0.06, level = 0.8, ring = 2.6 }: StrumOptions = {}) {
+  const out = bus(ac);
+  const played = frets.map((fret, i) => ({ string: 5 - i, fret })).filter((n) => n.fret >= 0);
+  if (up) played.reverse();
+  const gap = played.length > 1 ? roll / (played.length - 1) : 0;
+  // A string left out of the chord is stopped too, as the hand mutes it.
+  frets.forEach((fret, i) => { if (fret < 0) release(out, 5 - i, at, 0.02); });
+  played.forEach((n, k) => {
+    sound(ac, n.string, OPEN[n.string] + n.fret, at + k * gap, level * (0.92 + Math.random() * 0.16), 0.003, ring);
+  });
+}
