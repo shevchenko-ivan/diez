@@ -5,7 +5,8 @@
   // diez.<account>.workers.dev, kept out of search indexes by the
   // X-Robots-Tag rule in next.config.ts.
   "name": "diez",
-  "main": ".open-next/worker.js",
+  // Wraps .open-next/worker.js, see the comment in the file.
+  "main": "cloudflare-worker.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
