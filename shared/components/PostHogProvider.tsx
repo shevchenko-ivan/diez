@@ -97,15 +97,17 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
             // «AbortError: Skipping view transition because skipTransition() was
             // called». Nothing of ours throws it, the user sees a normal instant
             // navigation, and it is not actionable; it was simply crowding out
-            // real errors in Error Tracking.
+            // real errors in Error Tracking. The browser words it several ways
+            // (skipTransition, «Navigation aborted», «Viewport size changed»),
+            // and PostHog reports the type as «DOMException» with the real name
+            // inside the message, so match on the message.
             before_send: (event) => {
               if (!event) return null;
               if (event.event === "$exception") {
                 const list = event.properties?.$exception_list;
                 const first = Array.isArray(list) ? list[0] : undefined;
-                const type = typeof first?.type === "string" ? first.type : "";
                 const value = typeof first?.value === "string" ? first.value : "";
-                if (type === "AbortError" && value.includes("skipTransition")) return null;
+                if (/^(AbortError|InvalidStateError): .*\btransition\b/i.test(value)) return null;
                 // Two React errors in production could not be placed from the
                 // minified stack alone. Hydration mismatches (#418) are most
                 // often caused by a translator or an extension rewriting text
