@@ -6,6 +6,7 @@ import { CookieBanner } from "@/shared/components/CookieBanner";
 import { ThemeProvider } from "@/shared/components/ThemeProvider";
 import { Toaster } from "@/shared/components/Toaster";
 import { PostHogProvider } from "@/shared/components/PostHogProvider";
+import { AnonymousPageviews } from "@/shared/components/AnonymousPageviews";
 import { LiteModeProvider } from "@/shared/components/LiteModeProvider";
 import { SavedSlugsProvider } from "@/shared/components/SavedSlugsProvider";
 import { ScrollbarAutoHide } from "@/shared/components/ScrollbarAutoHide";
@@ -208,6 +209,7 @@ export default async function RootLayout({
             </SavedSlugsProvider>
           </LiteModeProvider>
         </PostHogProvider>
+        <AnonymousPageviews />
         <GoogleAnalytics />
       </body>
     </html>

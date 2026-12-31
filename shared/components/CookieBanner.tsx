@@ -295,6 +295,7 @@ export function CookieBanner() {
               </div>
               <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", margin: 0, lineHeight: 1.45 }}>
                 Анонімно — які сторінки переглядають, де виникають складнощі. Допомагає покращувати Diez.
+                {" "}Поки ви не обрали, рахуємо лише перегляди сторінок, без cookies.
               </p>
             </div>
 
